@@ -52,7 +52,6 @@ export function PatientDirectory() {
     <div className="space-y-5">
       <PageHeader
         title="Patients"
-        lede={`${patients.length} registered. Search by name, MRN, mobile, condition or allergy.`}
         actions={
           <Button tone="pen" onClick={openRegister} icon={<UserPlus className="h-4 w-4" />}>
             Register patient
@@ -60,14 +59,14 @@ export function PatientDirectory() {
         }
       />
 
-      <div className="grid gap-3 rounded-panel border border-rule bg-sheet p-3 md:grid-cols-[1fr_auto_auto_auto]">
+      <div className="grid gap-3 border border-ink bg-sheet p-3 md:grid-cols-[1fr_auto_auto_auto]">
         <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-ink-3" aria-hidden />
           <Input
             aria-label="Search patients"
             value={q}
             onChange={(e) => resetTo(() => setQ(e.target.value))}
-            placeholder="Try “dengue”, “Reddy” or “MRN-2026-00042”"
+            placeholder="Try “sepsis”, “heart failure” or “10002428”"
             className="pl-9"
           />
         </div>
@@ -122,12 +121,12 @@ export function PatientDirectory() {
           }
         />
       ) : (
-        <div className="overflow-hidden rounded-panel border border-rule bg-sheet">
+        <div className="overflow-hidden border border-ink bg-sheet">
           <table className="w-full text-left text-[0.8125rem]">
-            <thead className="border-b border-rule text-ink-3">
+            <thead className="border-b border-ink font-mono text-[0.75rem] text-ink-2">
               <tr>
                 <th className="px-5 py-2.5 font-medium">Patient</th>
-                <th className="hidden px-3 py-2.5 font-medium sm:table-cell">Age, sex</th>
+                <th className="hidden px-3 py-2.5 font-medium sm:table-cell" title="Age at the most recent visit">Age, sex</th>
                 <th className="hidden px-3 py-2.5 font-medium lg:table-cell">Blood</th>
                 <th className="px-3 py-2.5 font-medium">Conditions</th>
                 <th className="hidden px-3 py-2.5 font-medium md:table-cell">Allergies</th>
@@ -140,7 +139,7 @@ export function PatientDirectory() {
                   <td className="px-5 py-3 align-top">
                     <button
                       type="button"
-                      onClick={() => navigate({ view: 'chart', patientId: p.id, tab: 'timeline' })}
+                      onClick={() => navigate({ view: 'chart', patientId: p.id, tab: 'overview' })}
                       className="text-left font-semibold text-ink group-hover:text-pen"
                       aria-label={`Open chart for ${fullName(p)}`}
                     >
@@ -149,7 +148,7 @@ export function PatientDirectory() {
                     <span className="code block whitespace-nowrap text-ink-3">{p.mrn}</span>
                   </td>
                   <td className="hidden whitespace-nowrap px-3 py-3 align-top text-ink-2 sm:table-cell">
-                    {ageFrom(p.date_of_birth)}, {p.sex}
+                    {ageFrom(p.date_of_birth, p.last_visit_date ? new Date(p.last_visit_date) : undefined)}, {p.sex}
                   </td>
                   <td className="hidden px-3 py-3 align-top lg:table-cell">
                     {p.blood_group ? <span className="code">{p.blood_group}</span> : <span className="text-ink-3">Not recorded</span>}

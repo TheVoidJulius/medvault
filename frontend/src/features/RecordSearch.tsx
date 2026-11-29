@@ -8,12 +8,12 @@ import type { AIQueryResponse, PatientDetail } from '../lib/types';
 import { useWorkspace } from '../workspace';
 
 const COHORT_QUESTIONS = [
-  'Which patients had dengue with falling platelets?',
-  'Find tuberculosis cases on HRZE',
-  'Show diabetes records with high HbA1c from 2026',
-  'Find previous records mentioning recurring headaches',
-  'Which patients were prescribed Methotrexate?',
-  'Find allergy reactions to Penicillin',
+  'Which patients had heart failure?',
+  'Find sepsis admissions',
+  'Show high creatinine results',
+  'Which patients were given vancomycin?',
+  'Find previous records mentioning chest pain',
+  'Find records mentioning Ebola',
 ];
 
 const PATIENT_QUESTIONS = [
@@ -74,7 +74,7 @@ export function QueryPanel({ scopePatient, initialQuery, showScope = false }: { 
 
   return (
     <div className="space-y-5">
-      <form onSubmit={submit} className="rounded-panel border border-rule bg-sheet focus-within:border-pen focus-within:ring-2 focus-within:ring-pen/15">
+      <form onSubmit={submit} className="border border-ink bg-sheet focus-within:border-pen focus-within:ring-2 focus-within:ring-pen/20">
         <textarea
           ref={inputRef}
           aria-label="Question about the records"
@@ -101,8 +101,7 @@ export function QueryPanel({ scopePatient, initialQuery, showScope = false }: { 
               ))}
             </Select>
           )}
-          <span className="text-2xs text-ink-3">Answers only cite stored rows. If nothing matches, it says so.</span>
-          <Button type="submit" tone="ink" size="sm" loading={loading} className="ml-auto" icon={!loading ? <CornerDownLeft className="h-3.5 w-3.5" /> : undefined}>
+                    <Button type="submit" tone="ink" size="sm" loading={loading} className="ml-auto" icon={!loading ? <CornerDownLeft className="h-3.5 w-3.5" /> : undefined}>
             Ask
           </Button>
         </div>
@@ -150,7 +149,7 @@ export function QueryPanel({ scopePatient, initialQuery, showScope = false }: { 
             />
           ) : (
             <div className="grid gap-4 lg:grid-cols-[1fr_1.2fr]">
-              <section className="self-start rounded-panel border border-rule bg-sheet p-4 lg:sticky lg:top-24">
+              <section className="self-start border border-ink bg-sheet p-4 lg:sticky lg:top-24">
                 <h2 className="text-[0.875rem] font-bold">Answer</h2>
                 <p className="mt-1 text-[0.9375rem] leading-relaxed">{result.direct_summary}</p>
                 <ul className="mt-3 space-y-2 border-t border-rule pt-3">
@@ -168,7 +167,7 @@ export function QueryPanel({ scopePatient, initialQuery, showScope = false }: { 
                 <h2 className="mb-2 text-[0.875rem] font-bold">Source records ({result.retrieved_records.length})</h2>
                 <ul className="space-y-2">
                   {result.retrieved_records.map((r) => (
-                    <li key={r.citation_tag} className="rounded-panel border border-rule bg-sheet px-4 py-3">
+                    <li key={r.citation_tag} className="border border-ink bg-sheet px-4 py-3">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="code text-pen">{r.citation_tag}</span>
                         <Tag tone="outline">{RECORD_LABEL[r.record_type] ?? r.record_type}</Tag>
@@ -183,7 +182,7 @@ export function QueryPanel({ scopePatient, initialQuery, showScope = false }: { 
                         </span>
                         <button
                           type="button"
-                          onClick={() => navigate({ view: 'chart', patientId: r.patient_id, tab: 'timeline', focusVisit: r.visit_id ?? undefined })}
+                          onClick={() => navigate({ view: 'chart', patientId: r.patient_id, tab: 'visits', focusVisit: r.visit_id ?? undefined })}
                           className="inline-flex items-center gap-0.5 font-semibold text-pen hover:underline"
                         >
                           Open in chart <ArrowUpRight className="h-3 w-3" aria-hidden />
@@ -204,7 +203,7 @@ export function QueryPanel({ scopePatient, initialQuery, showScope = false }: { 
 export function RecordSearch({ initialQuery }: { initialQuery?: string }) {
   return (
     <div className="space-y-5">
-      <PageHeader title="Ask the records" lede="Ask in plain English across every patient, or pick one. Each answer links to the rows it was built from." />
+      <PageHeader title="Ask the records" />
       <QueryPanel initialQuery={initialQuery} showScope />
     </div>
   );

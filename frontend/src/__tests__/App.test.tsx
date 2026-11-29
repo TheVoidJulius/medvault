@@ -439,10 +439,12 @@ function createMockFetch() {
       });
 
     if (url.pathname === '/api/auth/login' && method === 'POST') {
+      const body = JSON.parse(String(init?.body || '{}'));
+      const user = body.email === 'admin@medvault.edu' ? { ...MOCK_USER, id: 9, email: body.email, full_name: 'Pushkar Panwar', role_name: 'admin', doctor_profile: null } : MOCK_USER;
       return jsonResponse({
         access_token: 'mock-jwt-token-2026',
         token_type: 'bearer',
-        user: MOCK_USER,
+        user,
       });
     }
 
@@ -599,8 +601,18 @@ function createMockFetch() {
       });
     }
 
+    if (url.pathname === '/api/dashboard/public') {
+      return jsonResponse({
+        patients: 8, real_patients: 8, visits: 24, emergency_visits: 10, diagnoses: 18, distinct_conditions: 12,
+        prescriptions: 21, lab_results: 20, abnormal_labs: 6, symptoms: 9, notes: 19, first_year: 2012, last_year: 2021,
+        source: { name: 'MIMIC-IV Clinical Database Demo v2.2', institution: 'Beth Israel Deaconess Medical Center, Boston', license: 'Open Database License (ODbL)', url: 'https://physionet.org/content/mimic-iv-demo/2.2/' },
+      });
+    }
+
     if (url.pathname === '/api/auth/audit-logs') {
-      return jsonResponse([]);
+      return jsonResponse([
+        { id: 1, created_at: '2026-11-27T08:00:00', user_name: 'Dr. Ananya Sharma, MD', user_role: 'doctor', action: 'AI_GENERATE_SUMMARY', detail: 'Summary for MV-2026-0001' },
+      ]);
     }
 
     return jsonResponse({ detail: `Unhandled mock route: ${method} ${url.pathname}` }, 404);
@@ -608,7 +620,7 @@ function createMockFetch() {
 }
 
 async function signInAsDoctor() {
-  window.location.hash = '';
+  window.location.hash = '#/sign-in';
   render(<App />);
   fireEvent.click(screen.getByRole('button', { name: /Dr\. Ananya Sharma, MD/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
@@ -636,6 +648,29 @@ describe('MedVault AI frontend', () => {
     vi.restoreAllMocks();
   });
 
+  it('shows the landing page to visitors and opens sign-in from it', async () => {
+    window.location.hash = '';
+    render(<App />);
+    expect(screen.getByRole('heading', { name: /Every record, read back with its sources/i })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText('real patients')).toBeInTheDocument());
+    expect(screen.getAllByText('Beth Israel Deaconess Medical Center, Boston', { exact: false }).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getAllByRole('button', { name: /Open the records/i })[0]);
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
+    expect(window.location.hash).toBe('#/sign-in');
+  });
+
+  it('gives the admin a records-administration home with completeness and activity', async () => {
+    window.location.hash = '#/sign-in';
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /Pushkar Panwar/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    await waitFor(() => expect(screen.getByRole('heading', { name: /Records administration/ })).toBeInTheDocument());
+    const main = screen.getByRole('main');
+    expect(within(main).getByText('Data completeness')).toBeInTheDocument();
+    await waitFor(() => expect(within(main).getByText('Blood group recorded')).toBeInTheDocument());
+    await waitFor(() => expect(within(main).getByText('Generated AI summary')).toBeInTheDocument());
+  });
+
   it('keeps the session token in sessionStorage only', async () => {
     await signInAsDoctor();
     expect(sessionStorage.getItem('medvault_token')).toBe('mock-jwt-token-2026');
@@ -647,7 +682,7 @@ describe('MedVault AI frontend', () => {
     const main = screen.getByRole('main');
     expect(within(main).getByText('Diagnoses').nextSibling).toHaveTextContent('18');
     expect(within(main).getByText('6 dx')).toBeInTheDocument();
-    expect(within(main).getByText('5 reports')).toBeInTheDocument();
+    expect(within(main).getByText('Visits per month')).toBeInTheDocument();
     expect(within(main).getByText('Recurring throbbing unilateral headaches')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Switch to dark theme' }));
@@ -696,11 +731,30 @@ describe('MedVault AI frontend', () => {
     fireEvent.click(within(allergyDialog).getByRole('button', { name: 'Record allergy' }));
     await waitFor(() => expect(within(main).getByText(/Allergy: Sulfa Drugs/)).toBeInTheDocument());
 
+    // The chart opens on Overview; visits live in their own tab.
+    fireEvent.click(within(main).getByRole('tab', { name: /Visits/ }));
     expect(within(main).getByText('Recurring throbbing unilateral headaches')).toBeInTheDocument();
     expect(within(main).getByText('Routine blood pressure follow-up')).toBeInTheDocument();
+
+    // Older visits start collapsed to a one-line summary and expand on click.
+    const older = within(main).getByRole('button', { name: /Expand visit V-\d+: Routine blood pressure follow-up/ });
+    expect(older).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(older);
+    expect(within(main).getByRole('button', { name: /Collapse visit V-\d+: Routine blood pressure follow-up/ })).toHaveAttribute('aria-expanded', 'true');
+
     fireEvent.change(within(main).getByLabelText('Filter by visit type'), { target: { value: 'Follow-up' } });
     expect(within(main).queryByText('Recurring throbbing unilateral headaches')).not.toBeInTheDocument();
     expect(within(main).getByText('Routine blood pressure follow-up')).toBeInTheDocument();
+  });
+
+  it('groups lab results and medicines across visits', async () => {
+    await signInAsDoctor();
+    const main = await openAaravChart();
+    fireEvent.click(within(main).getByRole('tab', { name: /Lab results/ }));
+    expect(within(main).getByRole('columnheader', { name: 'Latest result' })).toBeInTheDocument();
+    expect(within(main).getAllByRole('row').length).toBeGreaterThan(1);
+    fireEvent.click(within(main).getByRole('tab', { name: /Medicines/ }));
+    expect(within(main).getByRole('columnheader', { name: 'Last dose and how often' })).toBeInTheDocument();
   });
 
   it('opens the cited source row from an AI summary and flags a statement', async () => {
@@ -743,6 +797,6 @@ describe('MedVault AI frontend', () => {
     await waitFor(() => expect(within(palette).getByText('Aarav Mehta')).toBeInTheDocument());
     fireEvent.keyDown(within(palette).getByLabelText('Search patients and commands'), { key: 'Enter' });
     await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: 'Aarav Mehta' })).toBeInTheDocument());
-    expect(window.location.hash).toBe('#/patients/1/timeline');
+    expect(window.location.hash).toBe('#/patients/1/overview');
   });
 });

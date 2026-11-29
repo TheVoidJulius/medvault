@@ -55,7 +55,7 @@ export function CommandPalette({
       label: fullName(p),
       hint: `${p.mrn}, ${ageFrom(p.date_of_birth)} y ${p.sex.toLowerCase()}, ${p.primary_conditions[0] ?? "no conditions recorded"}`,
       icon: <ClipboardList className="h-4 w-4" />,
-      run: go({ view: 'chart', patientId: p.id, tab: 'timeline' }),
+      run: go({ view: 'chart', patientId: p.id, tab: 'overview' }),
       keywords: `${fullName(p)} ${p.mrn} ${p.phone} ${p.primary_conditions.join(' ')}`.toLowerCase(),
     }));
     return [...actions, ...people];
@@ -78,7 +78,7 @@ export function CommandPalette({
 
   return (
     <div className="fixed inset-0 z-[60] flex items-start justify-center bg-ink/40 px-4 pt-[12vh] backdrop-blur-[2px]" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-modal="true" aria-label="Command palette" className="w-full max-w-xl overflow-hidden rounded-panel border border-rule bg-sheet shadow-float animate-rise">
+      <div role="dialog" aria-modal="true" aria-label="Command palette" className="w-full max-w-xl overflow-hidden border border-ink bg-sheet shadow-float animate-rise">
         <div className="flex items-center gap-3 border-b border-rule px-4">
           <Search className="h-4 w-4 text-ink-3" aria-hidden />
           <input
