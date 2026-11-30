@@ -727,12 +727,33 @@ def build(stats, tests, pages):
     tr.font.size = Pt(16)
     R.toc_placeholder()
 
-    # ---------- 1. Introduction and problem statement
-    R.h1("Chapter 1: Introduction and Problem Statement")
+    # ---------- 1. Introduction
+    R.h1("Chapter 1: Introduction")
+    R.p(
+        "Hospitals and clinics keep a large amount of information about every patient: visit details, symptoms, "
+        "diagnoses, prescribed medicines, lab test results, allergies and past medical history. A database management "
+        "system (DBMS) is the natural place to store this information, because it keeps the data organised, consistent "
+        "and easy to query."
+    )
+    R.p(
+        "MedVault AI is a web-based medical records system built on a relational database. Doctors can register "
+        "patients, record visits and see a patient's complete history in one place. On top of the database it adds "
+        "simple AI features: a short summary of each patient in which every statement is linked to the record it came "
+        "from, and a search box where questions can be typed in plain English."
+    )
+    R.p(
+        "The project applies the main topics of the DBMS course: ER modelling, relational schema design, normalisation, "
+        "keys and constraints, SQL queries with joins and aggregation, indexing and user access control. It uses real, "
+        "de-identified hospital data from the MIMIC-IV demo dataset and is deployed online."
+    )
+
+    # ---------- 2. Problem statement
+    R.h1("Chapter 2: Problem Statement")
     R.p(
         "A patient treated over several years builds up many records: visit notes, prescriptions, lab reports and "
-        "allergy lists. These are often scattered, so before a consultation the doctor has to piece the history together "
-        "by hand. This wastes time, and a missed detail, such as a drug allergy, can lead to a wrong decision."
+        "allergy lists. These are often scattered across paper files and different software, so before a consultation "
+        "the doctor has to piece the history together by hand. This wastes time, and a missed detail, such as a drug "
+        "allergy, can lead to a wrong decision."
     )
     R.p(
         "AI tools can write quick summaries, but they sometimes state things that are not in the record. In medicine "
@@ -744,7 +765,7 @@ def build(stats, tests, pages):
         "record it came from, and (b) a plain-English search that says \"nothing found\" instead of guessing."
     )
 
-    R.h1("Chapter 2: Objectives", new_page=False)
+    R.h1("Chapter 3: Objectives", new_page=False)
     R.bullets([
         "Design a normalised (3NF) relational schema with primary keys, foreign keys and CHECK constraints.",
         "Build a REST API to register patients, record visits and read a patient's full history.",
@@ -756,7 +777,7 @@ def build(stats, tests, pages):
     ])
 
     # ---------- 3. Proposed solution
-    R.h1("Chapter 3: Proposed Solution")
+    R.h1("Chapter 4: Proposed Solution")
     R.p(
         "MedVault AI is a web application backed by a relational database. The database is the single source of truth; "
         "the AI features only read from it. Its main features are:"
@@ -773,7 +794,7 @@ def build(stats, tests, pages):
         "**Landing page:** a public home page with an interactive 3D heart, showing only overall totals (no patient data).",
     ])
 
-    R.h1("Chapter 4: Technology Stack", new_page=False)
+    R.h1("Chapter 5: Technology Stack", new_page=False)
     R.table([
         ["Layer", "Technology"],
         ["Frontend", "React 18, TypeScript, Tailwind CSS, three.js (3D heart)"],
@@ -785,7 +806,7 @@ def build(stats, tests, pages):
     ], [1.6, 4.67], caption="Technology stack")
 
     # ---------- 5. Architecture
-    R.h1("Chapter 5: System Architecture")
+    R.h1("Chapter 6: System Architecture")
     R.p("The system has three layers: the browser app, the API server and the database (Figure 1).")
     R.image(architecture_png(), 6.0, "System architecture")
     R.bullets([
@@ -796,7 +817,7 @@ def build(stats, tests, pages):
     ])
 
     # ---------- 6. Database design
-    R.h1("Chapter 6: Database Design")
+    R.h1("Chapter 7: Database Design")
     tables = s["tables"]
     order = list(ER_POS.keys())
     R.p(f"The database has {len(tables)} tables. Patients and visits are the core; everything else links to them.")
@@ -824,7 +845,7 @@ def build(stats, tests, pages):
     )
 
     # ---------- 7. Dataset
-    R.h1("Chapter 7: Dataset")
+    R.h1("Chapter 8: Dataset")
     R.p(
         f"The database is filled with {s['real']} real, de-identified patients from the **MIMIC-IV Clinical Database Demo** "
         "(Beth Israel Deaconess Medical Center, Boston), published freely on PhysioNet under the Open Database License. "
@@ -843,7 +864,7 @@ def build(stats, tests, pages):
     ], [2.2, 4.07], caption="What the database contains")
 
     # ---------- 8. Code snippets
-    R.h1("Chapter 8: Code Snippets")
+    R.h1("Chapter 9: Code Snippets")
     snippets = [
         ("Visit table with constraints", ("backend/app/models/__init__.py", "class Visit(Base):", "vitals_spo2: Mapped"),
          "backend/app/models/__init__.py",
@@ -862,12 +883,12 @@ def build(stats, tests, pages):
         if src is None:
             continue
         shown += 1
-        R.p(f"**8.{shown} {heading}.** {explanation}")
+        R.p(f"**9.{shown} {heading}.** {explanation}")
         R.code(src, f"Listing {shown}: {path_label}")
     R.n_snippets = shown
 
     # ---------- 9. Screenshots
-    R.h1("Chapter 9: Screenshots")
+    R.h1("Chapter 10: Screenshots")
     R.p(f"Live demo: {LIVE_URL}")
     picks = [
         ("00-landing", "Landing page with the interactive 3D heart."),
@@ -887,7 +908,7 @@ def build(stats, tests, pages):
             R.n_shots += 1
 
     # ---------- 10. Testing and results
-    R.h1("Chapter 10: Testing and Results")
+    R.h1("Chapter 11: Testing and Results")
     R.table([
         ["Test suite", "What it covers", "Result"],
         ["Backend (pytest)", f"{len(tests['backend'])} tests: sign-in, patients, visits, constraints, AI summary, search and refusal", tests["backend_result"]],
@@ -904,25 +925,19 @@ def build(stats, tests, pages):
     ], [3.0, 3.27], caption="Measured results")
 
     # ---------- 11. Conclusion and future scope
-    R.h1("Chapter 11: Conclusion and Future Scope")
+    R.h1("Chapter 12: Conclusion")
     R.p(
         "MedVault AI stores real patient histories in a normalised relational database and adds AI features that never "
         f"invent facts: all {fmt_int(s['cits_total'])} citations in the generated summaries pointed to real stored records, "
         "and questions with no matching record are refused. The system is secured with hashed passwords, tokens and "
         "roles, is tested automatically, and is deployed online."
     )
-    R.p("**Limitations**")
-    R.bullets([
-        "Search matches keywords and synonyms, not meaning.",
-        f"The free demo dataset has only {s['real']} patients and no names or free-text notes.",
-        "On the free hosting plan, changes made in the live demo are reset when the server restarts.",
-    ])
-    R.p("**Future scope**")
-    R.bullets([
-        "Meaning-based (vector) search and an LLM-written summary, still checked against the database.",
-        "A permanent PostgreSQL database and finer per-doctor access rules.",
-        "Support for medical images and scanned reports.",
-    ])
+    R.p(
+        "Through this project we applied the core DBMS concepts in a real setting: designing an ER model, converting it "
+        "into normalised tables, enforcing data integrity with keys and CHECK constraints, writing SQL with joins and "
+        "GROUP BY for the dashboard, using indexes for fast lookups, and controlling access with user roles. The project "
+        "met all the objectives set out in Chapter 3."
+    )
 
     R.h1("References", new_page=False)
     refs = [
