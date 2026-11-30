@@ -718,7 +718,7 @@ def build(stats, tests, pages):
     span = f"{s['span'][0].year} to {s['span'][1].year}" if s["span"] else "n/a"
     grounding_pct = 100.0 * s["cits_verified"] / max(s["cits_total"], 1)
 
-    # ---------- TOC
+    # ---------- TOC (chapters only)
     toc_h = doc.add_paragraph()
     toc_h.paragraph_format.space_after = Pt(12)
     toc_h.alignment = WD_ALIGN_PARAGRAPH.LEFT
@@ -727,510 +727,210 @@ def build(stats, tests, pages):
     tr.font.size = Pt(16)
     R.toc_placeholder()
 
-    # ---------- Chapter 1
-    R.h1("Chapter 1: Introduction")
-    R.h2("1.1 Background")
+    # ---------- 1. Introduction and problem statement
+    R.h1("Chapter 1: Introduction and Problem Statement")
     R.p(
-        "A patient who is treated over several years builds up a long trail of records: visit notes, prescriptions, "
-        "laboratory sheets, discharge summaries and allergy lists. In many clinics these sit in different places, on "
-        "paper, in separate software, or in free text. Before a consultation the doctor has to piece the history "
-        "together: when a symptom first appeared, which drug was stopped and why, whether a laboratory value is rising. "
-        "This takes time that would otherwise go to the patient, and an item that is missed, such as a drug allergy or "
-        "an earlier diagnosis that was later ruled out, can lead to a wrong decision."
+        "A patient treated over several years builds up many records: visit notes, prescriptions, lab reports and "
+        "allergy lists. These are often scattered, so before a consultation the doctor has to piece the history together "
+        "by hand. This wastes time, and a missed detail, such as a drug allergy, can lead to a wrong decision."
     )
     R.p(
-        "Relational databases are well suited to this data. Visits, diagnoses, prescriptions and laboratory results are "
-        "naturally rows that belong to a patient and a visit, and SQL can group, count and filter them. What a database "
-        "does not do by itself is give a doctor a readable overview, or answer a question typed in ordinary language."
-    )
-    R.h2("1.2 Motivation")
-    R.p(
-        "Large language models can write fluent summaries, but in medicine fluency is not enough: a model can produce "
-        "a statement that sounds right but is not supported by the record (a hallucination). We wanted a system in "
-        "which the AI layer never asserts anything the database cannot back up, and in which the doctor can check any "
-        "statement with one click. This led to the central design rule of MedVault AI: every generated statement must "
-        "carry the identifier of the stored row it is built from, and those identifiers are checked against the "
-        "database before the answer is shown."
+        "AI tools can write quick summaries, but they sometimes state things that are not in the record. In medicine "
+        "that is not acceptable."
     )
     R.p(
-        "The project also gave us a practical setting for the topics of a database course: schema design and "
-        "normalisation, keys and constraints, joins and aggregation, indexing, query performance and access control."
+        "**Problem statement:** to build a medical records database that stores each patient's history in well-designed "
+        "relational tables, and that gives the doctor (a) a short AI summary in which every statement points to the exact "
+        "record it came from, and (b) a plain-English search that says \"nothing found\" instead of guessing."
     )
 
-    # ---------- Chapter 2
-    R.h1("Chapter 2: Problem Statement")
-    R.h2("2.1 Problem")
-    R.p(
-        "**To design and build a medical records database that stores a patient's longitudinal history in a normalised "
-        "relational form, and that lets a clinician (a) read an automatically generated summary of that history in which "
-        "every statement is traceable to a stored record, and (b) search the records in plain English, with the system "
-        "refusing to answer when no stored record supports an answer.**"
-    )
-    R.h2("2.2 Scope")
+    R.h1("Chapter 2: Objectives", new_page=False)
     R.bullets([
-        "Patient registration and demographics; visits with vitals, symptoms, diagnoses, prescriptions, clinical notes and laboratory results; allergies and medical history.",
-        "A dashboard of counts and aggregates computed with SQL.",
-        "AI-assisted features: cited patient summary, natural-language record search, and entity extraction from a consultation note.",
-        "Sign-in with roles (doctor, administrator) and an audit trail of reads, writes and AI calls.",
-        "A public landing page that explains the system and shows only aggregate totals.",
-    ])
-    R.h2("2.3 Constraints")
-    R.bullets([
-        "**Patient privacy.** Patient rows are returned only to signed-in users. The landing page shows totals only. The optional external language model is disabled by default for real patient data (`ALLOW_EXTERNAL_PHI` is false), so real records are not sent to an outside service.",
-        "**Hallucination risk.** A medical summary must not contain unsupported facts. Statements are built from database rows, each carries citation tags, and the tags are validated against the rows before display. A search that matches nothing returns an explicit refusal.",
-        "**Data availability.** Real clinical data is restricted. We use the openly licensed MIMIC-IV demo subset (100 patients), which limits the size of the dataset.",
-        "**Cost and hosting.** The system had to run on a free hosting tier, which led to a serverless deployment with an SQLite file that is rebuilt on each cold start.",
+        "Design a normalised (3NF) relational schema with primary keys, foreign keys and CHECK constraints.",
+        "Build a REST API to register patients, record visits and read a patient's full history.",
+        "Generate a patient summary where every statement cites the database row it is based on.",
+        "Answer plain-English questions about the records, and refuse when nothing matches.",
+        "Secure the system with hashed passwords, sign-in tokens, user roles and an audit trail.",
+        "Use real (de-identified) hospital data instead of made-up records.",
+        "Test the system automatically and deploy it online.",
     ])
 
-    # ---------- Chapter 3
-    R.h1("Chapter 3: Objectives")
-    objectives = [
-        "Design a normalised (3NF) relational schema for patients, visits and the clinical records attached to them, with primary keys, foreign keys and CHECK constraints that reject invalid values.",
-        "Build a REST API for registering patients, recording visits and reading complete patient charts, with input validation.",
-        "Generate a patient summary in which every statement cites the stored rows it is built from, and measure what fraction of citations are valid.",
-        "Answer plain-English questions about the records with ranked source rows, and refuse explicitly when nothing matches.",
-        "Extract symptoms, diagnoses and medications from a typed consultation note to speed up data entry.",
-        "Protect the data with hashed passwords, token-based sign-in, role checks and an audit trail.",
-        "Seed the system with real, de-identified patient data rather than invented records.",
-        "Test the backend and frontend automatically and deploy the system publicly.",
-    ]
-    for i, o in enumerate(objectives, 1):
-        para = R.p(f"**O{i}.** {o}")
-        para.paragraph_format.left_indent = Inches(0.3)
-        para.paragraph_format.first_line_indent = Inches(-0.3)
+    # ---------- 3. Proposed solution
+    R.h1("Chapter 3: Proposed Solution")
+    R.p(
+        "MedVault AI is a web application backed by a relational database. The database is the single source of truth; "
+        "the AI features only read from it. Its main features are:"
+    )
+    R.bullets([
+        "**Patient records:** patients, visits, symptoms, diagnoses, prescriptions, lab results, allergies and medical history.",
+        "**Dashboard:** counts and charts (for example visits per month, most common diagnoses) calculated with SQL.",
+        "**Cited AI summary:** a short summary of each patient. Every line ends with a tag such as `DX-12` (diagnosis row 12) "
+        "that opens the exact stored record when clicked. The system checks every tag against the database before showing it.",
+        "**Ask the records:** type a question like \"Which patients had heart failure?\" and get the matching rows. "
+        "If nothing matches, it clearly says so.",
+        "**Note extraction:** typing a consultation note fills in symptoms, diagnoses and medicines automatically for the doctor to check.",
+        "**Roles and audit trail:** doctors and administrators sign in; every change and AI request is logged.",
+        "**Landing page:** a public home page with an interactive 3D heart, showing only overall totals (no patient data).",
+    ])
 
-    # ---------- Chapter 4
-    R.h1("Chapter 4: Proposed Solution and System Overview")
-    R.p(
-        "MedVault AI is a single-page web application backed by a relational database. The database is the single "
-        "source of truth; the AI features read from it and never write clinical facts of their own. The main parts are "
-        "described below."
-    )
-    R.h2("4.1 Normalised patient database")
-    R.p(
-        f"Sixteen tables hold users and roles, doctors, patients, visits and the records attached to each visit "
-        f"(symptoms, diagnoses, prescriptions, clinical notes, laboratory results), patient-level allergies and history, "
-        f"a summary cache and the audit log. The current database holds {fmt_int(s['patients'])} patients, "
-        f"{fmt_int(s['visits'])} visits and {fmt_int(s['diagnoses'] + s['prescriptions'] + s['labs'] + s['symptoms'] + s['notes'])} "
-        "visit-level clinical rows. The schema is described in Chapter 7."
-    )
-    R.h2("4.2 Citation-grounded patient summary")
-    R.p(
-        "For any patient the system builds a summary in seven sections: overview, recurring symptoms, diagnoses, "
-        "medication history, allergies and alerts, abnormal laboratory trends, and gaps or revisions in the record, "
-        "followed by a chronological timeline. Each statement is assembled from database rows and carries the tags of "
-        "those rows, for example `V-325` for a visit, `DX-12` for a diagnosis or `LAB-40` for a laboratory result. "
-        "Before the summary is returned, every tag is checked against an index built from the patient's stored rows, "
-        "and the result is reported as a grounding receipt such as \"385 of 385 citations matched a stored record\" (see the screenshots in Chapter 11). "
-        "Clicking a tag opens the cited row. Statements that report an absence (for example \"blood group is not "
-        "recorded\") carry no tag because there is no row to cite."
-    )
-    R.h2("4.3 Natural-language record search with refusal")
-    R.p(
-        "A doctor can type a question such as \"Which patients had heart failure?\" either for one patient or across "
-        "all patients. The question is parsed into a date window, record types and keywords, expanded with clinical "
-        "synonyms, and matched against every stored row. Matching rows are ranked and returned with their tags. If no "
-        "row matches, the answer says so (\"No matching clinical records were found ...\") and returns zero records "
-        "instead of guessing."
-    )
-    R.h2("4.4 Note entity extraction")
-    R.p(
-        "When recording a new visit, the doctor can type a consultation note and press \"Extract from note\". The "
-        "system finds symptoms, likely diagnoses (with ICD-10 codes, marked Provisional) and medications mentioned in "
-        "the text and fills them into editable rows of the visit form for the doctor to check before saving."
-    )
-    R.h2("4.5 Public landing page with an interactive 3D heart")
-    R.p(
-        "Visitors who are not signed in see a landing page that explains the system in three scroll steps (Store, "
-        "Summarise, Ask). A procedural heart is rendered in real time with three.js: the heart muscle is a metaball "
-        "surface built with the marching cubes algorithm and the great vessels are swept tubes. As the page scrolls "
-        "the material changes from chrome to matte white and the heart moves into the chest of an anatomical plate from "
-        "Gray's Anatomy (1918, public domain). The page shows only aggregate totals from a public endpoint; no patient "
-        "row is sent without sign-in."
-    )
-    R.h2("4.6 Roles and audit trail")
-    R.p(
-        "Passwords are stored as bcrypt hashes. A successful sign-in returns a JSON Web Token that carries the user id "
-        "and role and expires after 720 minutes. Every API route except the health check, the sign-in route and the "
-        "public totals requires a valid token, and write routes are guarded by a `require_roles(\"admin\", \"doctor\")` "
-        "dependency. Sign-ins, patient and visit changes, allergy and history additions, and every AI call are written "
-        "to the `audit_logs` table, which can be viewed on the Audit trail screen."
-    )
-
-    # ---------- Chapter 5
-    R.h1("Chapter 5: Technology Stack")
-    R.p("The versions below are taken from `frontend/package.json`, `backend/requirements.txt` and `vercel.json`.")
+    R.h1("Chapter 4: Technology Stack", new_page=False)
     R.table([
-        ["Layer", "Technology", "Why it was chosen"],
-        ["User interface", "React 18 + TypeScript", "Component model for a multi-screen app; static types catch API-shape errors at build time."],
-        ["Build tool", "Vite 6", "Fast development server and an optimised static build in `frontend/dist`."],
-        ["Styling", "Tailwind CSS 3", "Utility classes and design tokens kept in one config; light and dark themes."],
-        ["3D graphics", "three.js 0.170", "WebGL rendering of the landing-page heart (marching cubes, tube geometry, physical materials)."],
-        ["Icons", "lucide-react", "Consistent line icons."],
-        ["API server", "Python FastAPI 0.115", "Typed routes, dependency injection for auth, automatic OpenAPI docs."],
-        ["Validation", "Pydantic 2", "Request and response schemas; field validators (e.g. heart rate 20-300)."],
-        ["ORM", "SQLAlchemy 2.0", "Declarative models with keys, indexes and CHECK constraints; eager-loading control."],
-        ["Database", "SQLite (PostgreSQL-ready)", "Zero-setup file database; the URL is configurable and `psycopg2-binary` is included for PostgreSQL."],
-        ["Security", "bcrypt 4.2 + PyJWT 2.10", "Salted password hashes; signed HS256 tokens carrying user id and role."],
-        ["Backend tests", "pytest 8 + FastAPI TestClient (httpx)", "End-to-end API tests against a throwaway database."],
-        ["Frontend tests", "Vitest 5 + Testing Library + jsdom", "Renders the real app with a mocked API and drives it like a user."],
-        ["Hosting", "Vercel", "Static files on the CDN; the API as a Python serverless function (`api/index.py`)."],
-    ], [1.15, 1.85, 3.27], caption="Technology stack")
+        ["Layer", "Technology"],
+        ["Frontend", "React 18, TypeScript, Tailwind CSS, three.js (3D heart)"],
+        ["Backend / API", "Python, FastAPI, Pydantic (input validation)"],
+        ["Database", "SQLite with SQLAlchemy ORM (can switch to PostgreSQL)"],
+        ["Security", "bcrypt password hashing, JWT sign-in tokens"],
+        ["Testing", "pytest (backend), Vitest + Testing Library (frontend)"],
+        ["Hosting", "Vercel (website + Python serverless API)"],
+    ], [1.6, 4.67], caption="Technology stack")
 
-    # ---------- Chapter 6
-    R.h1("Chapter 6: System Architecture")
-    R.p(
-        "The system is a three-tier web application deployed on Vercel. Figure 1 shows the request flow."
-    )
-    R.image(architecture_png(), 6.0, "System architecture and request flow")
-    R.h2("6.1 Request flow")
+    # ---------- 5. Architecture
+    R.h1("Chapter 5: System Architecture")
+    R.p("The system has three layers: the browser app, the API server and the database (Figure 1).")
+    R.image(architecture_png(), 6.0, "System architecture")
     R.bullets([
-        "**Static files.** The browser loads the single-page application (HTML, JavaScript, CSS and images built by Vite into `frontend/dist`) from the Vercel CDN. Any path that is not under `/api/` is rewritten to `/index.html`, and the app uses hash routes (for example `#/patients/1/summary`) so that the back and forward buttons work.",
-        "**API calls.** The app calls `/api/...` with the JWT in an `Authorization: Bearer` header. `vercel.json` rewrites `/api/(.*)` to the Python function `api/index.py`, which adds `backend/` to the import path and imports the FastAPI `app` from `backend/app/main.py`.",
-        "**Routers.** FastAPI dispatches to one of four routers: `auth` (sign-in, current user, audit log), `dashboard` (aggregates and public totals), `patients` (patients, visits, allergies, history) and `ai` (summary, query, note extraction). Dependencies check the token and role before the handler runs.",
-        "**Data access.** Handlers use SQLAlchemy sessions; models map to the 16 tables. The AI engine reads complete patient graphs through the same ORM.",
-        "**Database and cold start.** On Vercel the database URL is switched to `/tmp/medical_records.db` because the deployment bundle is read-only. When the function starts, `ensure_db_initialized()` creates the tables and, if the patients table is empty, seeds it from the bundled MIMIC-IV file. Data written during a session therefore lasts only as long as that function instance.",
+        "The browser loads the React app from Vercel.",
+        "The app sends requests to `/api/...` with the user's sign-in token.",
+        "FastAPI checks the token and role, then reads or writes the database through SQLAlchemy.",
+        "On start-up the database tables are created and filled with the MIMIC-IV hospital data.",
     ])
 
-    # ---------- Chapter 7
-    R.h1("Chapter 7: Database Design")
+    # ---------- 6. Database design
+    R.h1("Chapter 6: Database Design")
     tables = s["tables"]
-    R.p(
-        f"The schema is defined as SQLAlchemy models in `backend/app/models/__init__.py` and contains {len(tables)} tables. "
-        "Table 2 lists them. The foreign keys are read from the model metadata when this report is generated."
-    )
     order = list(ER_POS.keys())
-    rows = [["Table", "Purpose", "Foreign keys"]]
+    R.p(f"The database has {len(tables)} tables. Patients and visits are the core; everything else links to them.")
+    rows = [["Table", "What it stores"]]
     for t in sorted(tables, key=lambda t: order.index(t["name"]) if t["name"] in order else 99):
-        rows.append([f"`{t['name']}`", TABLE_PURPOSE.get(t["name"], ""), "; ".join(t["fks"]) or "none"])
-    R.table(rows, [1.35, 2.55, 2.37], caption="Tables of the MedVault schema", size=10)
-    R.image(er_png(tables), 6.0, "Entity-relationship overview (lines are foreign keys; patients and visits are the core entities)")
-
-    R.h2("7.1 Relationships")
+        rows.append([f"`{t['name']}`", TABLE_PURPOSE.get(t["name"], "")])
+    R.table(rows, [1.6, 4.67], caption="Tables in the database", size=10)
+    R.image(er_png(tables), 6.0, "Entity-relationship diagram (lines are foreign keys)")
+    R.p("**Key relationships**")
     R.bullets([
-        "A **patient** has many **visits**; a visit belongs to exactly one patient and one **doctor** (`visits.patient_id`, `visits.doctor_id`).",
-        "A visit has many **symptoms**, **diagnoses**, **prescriptions**, **clinical notes** and **test results**. These rows are deleted with their visit (`ON DELETE CASCADE`).",
-        "A **prescription** refers to one **medication** in the catalogue; a medication cannot be deleted while prescriptions use it (`ON DELETE RESTRICT`).",
-        "**Allergies**, **medical history** and **AI summaries** belong to the patient, not to a visit.",
-        "Patients and doctors are linked many-to-many through **patient_doctor**, whose primary key is the pair (patient_id, doctor_id).",
-        "A **user** has one **role**; a **doctor** row is the clinical profile of one user (`doctors.user_id` is unique). **Audit log** rows keep their history when a user or patient is removed (`ON DELETE SET NULL`).",
+        "One patient has many visits; each visit belongs to one patient and one doctor.",
+        "One visit has many symptoms, diagnoses, prescriptions, notes and lab results. Deleting a visit deletes these too (`ON DELETE CASCADE`).",
+        "Each prescription points to one medicine in the `medications` table.",
+        "Patients and doctors are linked many-to-many through `patient_doctor`.",
     ])
-    R.h2("7.2 Normalisation (3NF)")
-    R.p(
-        "Each table has a single-column surrogate primary key (or, for `patient_doctor`, a composite key), every column "
-        "holds one atomic value (1NF), no non-key column depends on part of a key (2NF), and no non-key column depends on "
-        "another non-key column (3NF). Two design decisions show this concretely:"
-    )
+    R.p("**Normalisation (3NF)**")
     R.bullets([
-        "**Medications are separated from prescriptions.** Drug name, generic name, class, form and strength depend only on the drug, not on the visit. If they were stored on each prescription, the same drug's strength would be repeated in every prescription and could become inconsistent. `prescriptions` therefore stores only the visit-specific facts (dosage, frequency, duration, instructions) and a `medication_id` foreign key. "
-        f"The database holds {fmt_int(s['prescriptions'])} prescriptions that refer to {fmt_int(s['medications'])} catalogue drugs.",
-        "**Doctors are separated from visits.** A doctor's specialisation, licence number and department depend on the doctor, not on the visit. Storing them on each visit would create a transitive dependency (visit -> doctor -> department). `visits` stores only `doctor_id`; the doctor's details live once in `doctors`, and the doctor's name lives once in `users`.",
-        "Likewise, symptoms, diagnoses and laboratory results are separate tables rather than repeated columns on `visits` (which would violate 1NF), and patient-level facts such as allergies are not repeated per visit.",
+        "Every column holds a single value, and every table has its own primary key (1NF, 2NF).",
+        "Medicine details (name, strength, form) are stored once in `medications`, not repeated in every prescription (3NF).",
+        "Doctor details are stored once in `doctors`; a visit stores only `doctor_id` (3NF).",
     ])
     R.p(
-        "Indexes support the common access paths: unique indexes on `patients.mrn`, `users.email` and `medications.name`; "
-        "a composite index on `visits(patient_id, visit_date)` for a patient's timeline; an index on "
-        "`patients(last_name, first_name)` for name search; and an index on `ai_summaries(patient_id, records_hash)` "
-        "for the summary cache lookup."
-    )
-    R.h2("7.3 CHECK constraints")
-    R.p("The CHECK constraints below are read directly from the model metadata; no other CHECK constraints exist in the schema.")
-    crow = [["Table", "CHECK constraint"]]
-    for t in sorted(tables, key=lambda t: order.index(t["name"]) if t["name"] in order else 99):
-        for c in t["checks"]:
-            crow.append([f"`{t['name']}`", f"`{c}`"])
-    R.table(crow, [1.4, 4.87], caption="CHECK constraints in the schema", size=10)
-    R.p(
-        "The same bounds are also enforced one layer earlier: the Pydantic schema for a new visit rejects a heart rate "
-        "outside 20-300 or an SpO2 outside 50-100 with HTTP 422, so an invalid value is reported to the user before it "
-        "reaches the database. The data converter (Chapter 8) drops source values outside these ranges for the same reason."
+        "**Constraints:** CHECK constraints reject invalid data, for example a heart rate outside 20-300 or an unknown "
+        "visit type. Unique indexes stop duplicate patient MRNs and user e-mails."
     )
 
-    # ---------- Chapter 8
-    R.h1("Chapter 8: Dataset")
-    R.h2("8.1 Source")
+    # ---------- 7. Dataset
+    R.h1("Chapter 7: Dataset")
     R.p(
-        f"MedVault is seeded with {s['real']} real, de-identified patients from the **MIMIC-IV Clinical Database Demo v2.2** "
-        "and the **MIMIC-IV-ED Demo v2.2**. Both are published on PhysioNet by the MIT Laboratory for Computational "
-        "Physiology and contain records of patients treated at Beth Israel Deaconess Medical Center, Boston. They are "
-        "licensed under the Open Database License (ODbL) v1.0, and the derived seed file "
-        "(`backend/app/db/data/mimic_iv_demo.json.gz`) is shared under the same licence."
+        f"The database is filled with {s['real']} real, de-identified patients from the **MIMIC-IV Clinical Database Demo** "
+        "(Beth Israel Deaconess Medical Center, Boston), published freely on PhysioNet under the Open Database License. "
+        "Names and addresses were removed by the publishers, so patients appear as \"Patient <id>\"."
     )
-    R.p(
-        "Citation: Johnson A, Bulgarelli L, Pollard T, Horng S, Celi LA, Mark R. MIMIC-IV Clinical Database Demo "
-        "(version 2.2). PhysioNet. 2023. https://doi.org/10.13026/dp1f-ex47", align=WD_ALIGN_PARAGRAPH.LEFT
-    )
-    R.h2("8.2 Conversion")
-    R.p(
-        "The script `backend/scripts/build_mimic_seed.py` reads the `hosp` and `ed` CSV tables and writes the seed file. "
-        "It does not invent clinical facts: every symptom, diagnosis, drug, laboratory value and vital sign comes from a "
-        "source row. Table 4 shows how each MedVault table is filled."
-    )
-    R.table([
-        ["MedVault table", "MIMIC-IV source"],
-        ["patients", "`patients`: sex, age, year group. Named \"Patient <subject_id>\"; MRN `MIMIC-<subject_id>`."],
-        ["visits", "`admissions` (Emergency or Inpatient) and ED stays that did not lead to an admission."],
-        ["vitals", "ED `triage` and `vitalsign` (BP, heart rate, SpO2, temperature converted from F to C); `omr` for BP and weight within the past year."],
-        ["symptoms", "ED triage chief complaint; common abbreviations expanded (e.g. SOB -> Shortness of breath); raw text kept."],
-        ["diagnoses", "`diagnoses_icd` + `d_icd_diagnoses`; first 8 by sequence number per admission; ICD-9 or ICD-10 code."],
-        ["prescriptions", "`prescriptions` (drug_type MAIN); up to 12 distinct drugs per admission."],
-        ["test_results", "`labevents` + `d_labitems`: first value of 19 key tests, then first value of other abnormal tests; up to 14 per admission."],
-        ["clinical_notes", "Compiled from the coded rows above in SOAP form and labelled \"Compiled from coded MIMIC-IV data\"."],
-    ], [1.4, 4.87], caption="Mapping from MIMIC-IV tables to MedVault tables", size=10)
-    R.h2("8.3 What the publishers removed, and other caveats")
-    R.bullets([
-        "The demo has no names, addresses, telephone numbers, blood groups, allergies or free-text notes. These fields stay empty in MedVault, and the summary reports them as data gaps "
-        f"({s['no_blood_group']} of {s['patients']} patients have no blood group recorded).",
-        "MIMIC shifts every patient's dates into the future for de-identification. The converter moves them back into the patient's `anchor_year_group` (shift = anchor_year minus the first year of the group, minus one), so dates are accurate to within about three years.",
-        "Some laboratory values are masked as \"___\" by the publishers; those rows carry no result and are skipped.",
-        "A laboratory flag is set from MIMIC's `abnormal` marker: High or Low when the value is above or below the reference range, otherwise Abnormal.",
-        "Heart rates outside 20-300 and SpO2 values outside 50-100 are dropped, matching the CHECK constraints.",
-        "The doctor shown on a MIMIC visit is one of the application's demonstration accounts, chosen from the hospital service code (for example CMED -> cardiology). It is not source data.",
-    ])
-    R.h2("8.4 Resulting data")
     vt = ", ".join(f"{t} {fmt_int(n)}" for t, n in s["visit_types"])
     R.table([
-        ["Item", "Count (read from the database)"],
-        ["Patients (real, de-identified)", f"{fmt_int(s['patients'])} ({fmt_int(s['real'])})"],
+        ["Item", "Count"],
+        ["Patients", fmt_int(s["patients"])],
         ["Visits", f"{fmt_int(s['visits'])} ({vt})"],
-        ["Visit dates", span],
+        ["Years covered", span],
+        ["Diagnoses", f"{fmt_int(s['diagnoses'])} ({fmt_int(s['distinct_conditions'])} different conditions)"],
+        ["Prescriptions", fmt_int(s["prescriptions"])],
+        ["Lab results", f"{fmt_int(s['labs'])} ({fmt_int(s['abnormal_labs'])} outside normal range)"],
         ["Symptoms", fmt_int(s["symptoms"])],
-        ["Diagnoses (distinct conditions)", f"{fmt_int(s['diagnoses'])} ({fmt_int(s['distinct_conditions'])})"],
-        ["Prescriptions / catalogue drugs", f"{fmt_int(s['prescriptions'])} / {fmt_int(s['medications'])}"],
-        ["Laboratory results (not Normal)", f"{fmt_int(s['labs'])} ({fmt_int(s['abnormal_labs'])})"],
-        ["Clinical notes (compiled)", fmt_int(s["notes"])],
-    ], [2.6, 3.67], caption="Contents of the seeded database")
-    R.h2("8.5 Synthetic cohort for tests")
-    R.p(
-        "An earlier synthetic cohort of Indian patients, with hand-written clinical storylines, is still in the code. It is "
-        "loaded when `DATA_SOURCE=synthetic`. The backend test suite uses it (in a temporary database) because the tests "
-        "refer to named storyline patients; the deployed application uses `DATA_SOURCE=mimic`, the default."
-    )
+    ], [2.2, 4.07], caption="What the database contains")
 
-    # ---------- Chapter 9
-    R.h1("Chapter 9: AI Module")
-    R.p(
-        "All three AI features are implemented in `backend/app/ai/engine.py`. By default they are deterministic: they "
-        "build their output from database rows using rules, aggregation and keyword retrieval, so the same records "
-        "always give the same output. An optional Google Gemini call can reword the overview section, but only when an "
-        "API key is configured and only for synthetic patients unless `ALLOW_EXTERNAL_PHI` is set; any tag it returns "
-        "that is not in the citation index is removed. The deployed system runs without it."
-    )
-    R.h2("9.1 Summary pipeline")
-    R.table([
-        ["Step", "What happens"],
-        ["1. Request", "`GET /api/ai/patients/{id}/summary` (optionally `?refresh=true`) with a valid token."],
-        ["2. Load rows", "`load_full_patient` loads the patient with allergies, history and every visit's doctor, symptoms, diagnoses, prescriptions (with medication), notes and laboratory results in one query."],
-        ["3. Cache check", "`compute_records_hash` builds a SHA-256 hash over the patient's rows (ids, statuses, per-visit row counts, last update). If a cached summary with the same hash exists, it is returned. Any new or changed row changes the hash, so stale summaries are never served."],
-        ["4. Citation index", "`build_citation_index` creates one entry per stored row with a tag (V-, SYM-, DX-, RX-, NOTE-, LAB-, ALG-, HX-), a label and a snippet of the row."],
-        ["5. Aggregate", "Groups symptoms by name (recurring vs single episodes and severity pattern), diagnoses by condition (status progression), prescriptions by drug and strength (dosage over time), and laboratory results by test (longitudinal trend with flags)."],
-        ["6. Data gaps", "Reports missing blood group or emergency contact, diagnoses whose status changed (Provisional -> Confirmed, or Ruled-out), and a last visit older than 180 days."],
-        ["7. Validate", "`validate_statements` checks every tag of every statement against the citation index and counts emitted and verified tags; the grounding score is verified / emitted."],
-        ["8. Cache and audit", "The summary is stored in `ai_summaries` with its hash, and the router writes an `AI_GENERATE_SUMMARY` entry to `audit_logs`."],
-        ["9. Display", "The UI shows the grounding receipt, the clinical disclaimer, citation chips that open the cited row, and a \"Flag for review\" button on each statement."],
-    ], [1.25, 5.02], caption="Steps of the summary pipeline", size=10)
-    R.h2("9.2 Retrieval for natural-language questions")
-    R.p("`answer_natural_language_query` answers a question for one patient or for all patients in four stages.")
-    R.bullets([
-        "**Query parsing.** Relative dates (\"last 2 years\", \"last six months\", \"past year\") and the years 2024-2026 set a start date. Words such as \"diagnosis\", \"prescribed\", \"lab\" or \"allergy\" select target record types. The text is split into words; stopwords (question scaffolding such as \"which\", \"patients\", \"records\", and words like \"low\" and \"high\" that would match too broadly) and words of two letters or fewer are removed.",
-        "**Synonym expansion.** A hand-built map adds related clinical terms, for example \"sugar\" -> diabetes, glucose, hba1c, metformin; \"bp\" -> hypertension, amlodipine. Expansion works in both directions, so a synonym in the question also adds its group.",
-        "**Scoring.** Every allergy, symptom, diagnosis, prescription, laboratory result, note and (when relevant) visit is scored. Words the user typed score 6 points per match and expansion synonyms 2; an exact two-word phrase from the question (\"heart failure\") adds 10; a laboratory flag the question asks for (\"high\", \"low\", \"critical\", \"abnormal\") adds 6; a row of a requested type adds 2. For symptoms and prescriptions, a term found only in the parent visit's chief complaint scores 1, so a drug given during a heart-failure admission never outranks the heart-failure diagnosis itself. A row with no matching term scores zero and is dropped.",
-        "**Answer or refusal.** Rows are sorted by score and date and the top 25 are returned with their tags, grouped by record type, with a recurring-pattern note when the question asks about repetition. If no row scores above zero, the response has `total_matches = 0` and the text \"No matching clinical records were found in the database for this query. The AI module does not extrapolate or invent clinical facts when source records are unavailable.\"",
-    ])
-    R.p(
-        "For questions across all patients the engine loads every patient's records. Child collections are loaded with "
-        "SQLAlchemy's `selectinload` (one extra `SELECT ... WHERE id IN (...)` per collection) rather than `joinedload`, "
-        "whose single large join multiplied rows across all child tables. Section 12.3 gives the measured effect."
-    )
-    R.h2("9.3 Note extraction")
-    R.p(
-        "`extract_structured_clinical_note` scans the lower-cased note for trigger phrases from three catalogues: 14 "
-        "symptom groups (for example \"shortness of breath\", \"dyspnea\" or \"breathlessness\" -> Shortness of Breath), "
-        "8 conditions with ICD-10 codes (for example \"asthma\", \"wheezing\" or \"salbutamol\" -> Bronchial Asthma, J45.40), "
-        "and 12 medications with a default dosage. Severity is set to Severe if the note contains words such as \"severe\" "
-        "or \"acute\", otherwise Moderate; diagnoses are always marked Provisional. The first sentence becomes the chief "
-        "complaint and the first sentence mentioning follow-up, review or a time period becomes the follow-up plan. The "
-        "extracted rows are suggestions: they fill the visit form and are saved only when the doctor submits it."
-    )
-
-    # ---------- Chapter 10
-    R.h1("Chapter 10: Implementation and Code Snippets")
-    R.p("The excerpts below are copied from the repository when this report is generated. \"...\" marks lines left out.")
+    # ---------- 8. Code snippets
+    R.h1("Chapter 8: Code Snippets")
     snippets = [
-        ("10.1 Visit model with CHECK constraints", ("backend/app/models/__init__.py", "class Visit(Base):", "vitals_spo2: Mapped"),
-         "Listing 1: backend/app/models/__init__.py",
-         "The `visits` table is declared as a SQLAlchemy model. `__table_args__` adds three CHECK constraints (allowed visit "
-         "types and valid ranges for heart rate and SpO2, each allowing NULL when the vital was not measured) and a composite "
-         "index on (patient_id, visit_date) that serves the chart timeline. The two foreign keys behave differently on "
-         "delete: removing a patient cascades to their visits, while a doctor who still has visits cannot be removed (RESTRICT)."),
-        ("10.2 Hash of a patient's records for the summary cache", ("backend/app/ai/engine.py", "def compute_records_hash", "return hashlib.sha256"),
-         "Listing 2: backend/app/ai/engine.py",
-         "The cache key is a SHA-256 hash of a compact description of the patient's rows: the patient's last update time, the "
-         "id and status of every allergy and history entry, and for every visit its date and the number of symptoms, "
-         "diagnoses, prescriptions, notes and laboratory results. Adding or changing any of these changes the hash, so the "
-         "next request rebuilds the summary instead of serving a stale one. The backend tests check this by adding an "
-         "allergy and confirming the next summary is not cached."),
-        ("10.3 Citation validation", ("backend/app/ai/engine.py", "def validate_statements", "return validated, total_citations"),
-         "Listing 3: backend/app/ai/engine.py",
-         "Each statement's citation tags are compared with the citation index, which has exactly one key per stored row of "
-         "the patient. Only tags that exist in the index are kept, and the function returns the number of tags emitted and "
-         "the number verified. These totals become the grounding receipt shown above the summary."),
-        ("10.4 Retrieval scoring", ("backend/app/ai/engine.py", "def score_text(", "return score, list(dict.fromkeys(matched))", ('"""Score one record', "never outranks"), 0),
-         "Listing 4: backend/app/ai/engine.py",
-         "`score_text` scores one stored row against the parsed question. Phrases, requested flags and record types add "
-         "fixed bonuses; each matched clinical term adds 6 points if the user typed it and 2 if it came from synonym "
-         "expansion; text borrowed from the parent visit counts 1. When the question contains clinical terms and none "
-         "match, the row scores zero, which is what makes the refusal path possible."),
-        ("10.5 Converting a MIMIC-IV laboratory row", ("backend/scripts/build_mimic_seed.py", "def as_lab(", "Single result this admission", None, 1),
-         "Listing 5: backend/scripts/build_mimic_seed.py",
-         "For each laboratory test in an admission the converter keeps the first result. MIMIC marks out-of-range values "
-         "with `flag = \"abnormal\"`; the code turns this into High or Low by comparing the numeric value with the reference "
-         "range, and falls back to Abnormal when no numeric comparison is possible. The reference range is written as "
-         "\"low - high\"."),
-        ("10.6 Password hashing and tokens", ("backend/app/core/security.py", "def verify_password", "return jwt.encode"),
-         "Listing 6: backend/app/core/security.py",
-         "Passwords are hashed with bcrypt using a fresh random salt; only the hash is stored. On sign-in the router "
-         "verifies the password and calls `create_access_token`, which signs a JWT containing the user id (`sub`), the "
-         "role and an expiry time (720 minutes by default). Each protected request decodes the token to identify the user."),
-        ("10.7 Dashboard aggregation with GROUP BY", ("backend/app/routers/dashboard.py", "dx_rows = (", "top_conditions = ["),
-         "Listing 7: backend/app/routers/dashboard.py",
-         "The dashboard's \"top conditions\" list is a single aggregate query: diagnoses that were not ruled out are grouped "
-         "by condition name, counted, and the six most frequent are returned. SQLAlchemy emits `SELECT condition_name, "
-         "count(id) ... GROUP BY condition_name ORDER BY count(id) DESC LIMIT 6`."),
-        ("10.8 Citation chips in the user interface", ("frontend/src/components/citations.tsx", "export function Citations({", "</span>", None, 2),
-         "Listing 8: frontend/src/components/citations.tsx",
-         "Each AI statement is followed by one button per citation tag. Clicking a button opens the citation inspector "
-         "drawer with the stored row the tag refers to. A tag that is not in the citation index is rendered disabled, with "
-         "a tooltip saying so, so an unsupported tag can never open a fabricated record."),
+        ("Visit table with constraints", ("backend/app/models/__init__.py", "class Visit(Base):", "vitals_spo2: Mapped"),
+         "backend/app/models/__init__.py",
+         "The `visits` table defined in SQLAlchemy, with foreign keys to the patient and doctor, CHECK constraints on "
+         "visit type, heart rate and SpO2, and an index for fast timeline lookups."),
+        ("SQL aggregation for the dashboard", ("backend/app/routers/dashboard.py", "dx_rows = (", "top_conditions = ["),
+         "backend/app/routers/dashboard.py",
+         "The \"most common diagnoses\" chart is one query: `GROUP BY condition_name`, counted, sorted, top 6."),
+        ("Password hashing and sign-in token", ("backend/app/core/security.py", "def verify_password", "return jwt.encode"),
+         "backend/app/core/security.py",
+         "Passwords are stored only as bcrypt hashes. On sign-in a JWT token with the user id and role is created."),
     ]
     shown = 0
-    for heading, spec, title, explanation in snippets:
-        path, a, b = spec[:3]
-        skip, after = (spec[3], spec[4]) if len(spec) > 3 else (None, 0)
-        src = excerpt(path, a, b, skip=skip, after=after)
+    for heading, spec, path_label, explanation in snippets:
+        src = excerpt(*spec)
         if src is None:
             continue
         shown += 1
-        R.h2(f"10.{shown} {heading.split(' ', 1)[1]}")
-        R.p(explanation)
-        R.code(src, f"Listing {shown}: {title.split(': ', 1)[1]}")
+        R.p(f"**8.{shown} {heading}.** {explanation}")
+        R.code(src, f"Listing {shown}: {path_label}")
     R.n_snippets = shown
 
-    # ---------- Chapter 11
-    R.h1("Chapter 11: Screenshots and Outcomes")
-    R.p(f"The screenshots below were taken from the running application with the MIMIC-IV data loaded. The live system is at {LIVE_URL}.")
-    shots = sorted(SHOTS.glob("*.jpg")) if SHOTS.exists() else []
+    # ---------- 9. Screenshots
+    R.h1("Chapter 9: Screenshots")
+    R.p(f"Live demo: {LIVE_URL}")
+    picks = [
+        ("00-landing", "Landing page with the interactive 3D heart."),
+        ("02-overview", "Doctor's overview: record counts, recent visits and lab results outside the normal range."),
+        ("03-patients-search", "Patient list with search and filters."),
+        ("04-chart-overview", "A patient's chart: vitals, main conditions and latest visit."),
+        ("04c-chart-labs", "Lab results grouped by test, with abnormal values in red."),
+        ("05-ai-summary", "AI summary: every line carries a citation tag pointing to a stored record."),
+        ("08-ask-the-records", "Ask the records: a plain-English question answered with matching rows."),
+        ("09-refusal", "When nothing in the records matches, the system says so instead of guessing."),
+    ]
     R.n_shots = 0
-    for path in shots:
-        cap = SHOT_CAPTIONS.get(path.stem, path.stem.split("-", 1)[-1].replace("-", " ").capitalize() + ".")
-        R.image(str(path), 6.0, cap)
-        R.n_shots += 1
+    for stem, cap in picks:
+        path = SHOTS / f"{stem}.jpg"
+        if path.exists():
+            R.image(str(path), 5.4, cap)
+            R.n_shots += 1
 
-    # ---------- Chapter 12
-    R.h1("Chapter 12: Testing and Results")
-    R.h2("12.1 Backend tests (pytest)")
-    R.p(
-        f"`backend/tests/test_api.py` contains {len(tests['backend'])} tests. They call the real FastAPI application through "
-        "`TestClient`, against a temporary SQLite database seeded with the synthetic cohort (`conftest.py` sets "
-        f"`DATA_SOURCE=synthetic`). Result at generation time: **{tests['backend_result']}**."
-    )
-    R.table([["Test", "What it checks"]] + [[f"`{n}`", d] for n, d in tests["backend"]], [2.55, 3.72],
-            caption="Backend test cases", size=9.5)
-    R.h2("12.2 Frontend tests (Vitest and Testing Library)")
-    R.p(
-        f"`frontend/src/__tests__/App.test.tsx` renders the complete React application in jsdom with a mocked API and "
-        f"drives it as a user would (clicks, typing, keyboard shortcuts). It contains {len(tests['frontend'])} tests. "
-        f"Result at generation time: **{tests['frontend_result']}**."
-    )
-    R.table([["Test", "What it checks"]] + [[t, FRONTEND_TEST_NOTES.get(t, "Behaviour as named by the test.")] for t in tests["frontend"]], [2.55, 3.72],
-            caption="Frontend test cases", size=9.5)
-    R.h2("12.3 Measured results")
+    # ---------- 10. Testing and results
+    R.h1("Chapter 10: Testing and Results")
+    R.table([
+        ["Test suite", "What it covers", "Result"],
+        ["Backend (pytest)", f"{len(tests['backend'])} tests: sign-in, patients, visits, constraints, AI summary, search and refusal", tests["backend_result"]],
+        ["Frontend (Vitest)", f"{len(tests['frontend'])} tests: landing page, sign-in, patient list, chart tabs, AI summary, search", tests["frontend_result"]],
+    ], [1.4, 3.37, 1.5], caption="Automated tests")
     q1, t1, m1 = s["q_hf"]
     q2, t2, m2 = s["q_ebola"]
-    R.p(
-        "The figures below were measured on the seeded database while generating this report (single machine, best of "
-        "three runs for the timings)."
-    )
     R.table([
         ["Measurement", "Result"],
-        ["Patients", fmt_int(s["patients"])],
-        ["Visits", fmt_int(s["visits"])],
-        ["Diagnoses", fmt_int(s["diagnoses"])],
-        ["Prescriptions", fmt_int(s["prescriptions"])],
-        ["Laboratory results", fmt_int(s["labs"])],
-        ["Abnormal laboratory results (flag not Normal)", fmt_int(s["abnormal_labs"])],
-        ["AI summaries regenerated", f"{s['summaries']} patients in {s['summary_seconds']:.1f} s"],
-        ["Citations emitted / verified", f"{fmt_int(s['cits_total'])} / {fmt_int(s['cits_verified'])} ({grounding_pct:.1f}% grounded)"],
-        ["Summaries with grounding score 1.0", f"{s['summaries_full']} of {s['summaries']}"],
-        [f"Cohort-wide question \"{q1}\"", f"{fmt_int(m1)} matching rows in {t1:.2f} s"],
-        [f"Cohort-wide question \"{q2}\"", f"{fmt_int(m2)} matching rows in {t2:.2f} s ({'refusal returned' if m2 == 0 else 'matches found'})"],
-    ], [3.4, 2.87], caption="Measured outcomes")
-    R.bullets([
-        f"**Grounding.** Every summary of every patient was regenerated; {fmt_int(s['cits_verified'])} of {fmt_int(s['cits_total'])} "
-        "citation tags matched a stored row, so no unsupported tag reached the user.",
-        "**Retrieval speed.** Cohort-wide questions originally loaded patients with `joinedload`, which joined every child "
-        "table into one result and took about 1.2 s per question (recorded in the project's commit history when the change "
-        f"was made). Switching to `selectinload` brought this to about 0.2 s. The measurement in Table 9 ({t1:.2f} s, taken on the "
-        "machine that generated this report) is the current figure.",
-        "**Refusal.** A question about a disease that does not occur in the records returns zero rows and an explicit "
-        "\"no matching records\" message, both in the automated tests and on the real data.",
-    ])
+        ["AI summaries generated", f"{s['summaries']} patients"],
+        ["Citations that matched a real record", f"{fmt_int(s['cits_verified'])} of {fmt_int(s['cits_total'])} ({grounding_pct:.0f}%)"],
+        [f"Search: \"{q1}\"", f"{fmt_int(m1)} matching rows in {t1:.2f} s"],
+        [f"Search: \"{q2}\"", "0 rows, \"nothing found\" message shown" if m2 == 0 else f"{fmt_int(m2)} rows"],
+    ], [3.0, 3.27], caption="Measured results")
 
-    # ---------- Chapter 13
-    R.h1("Chapter 13: Conclusion")
+    # ---------- 11. Conclusion and future scope
+    R.h1("Chapter 11: Conclusion and Future Scope")
     R.p(
-        "MedVault AI shows that an AI layer over a medical database can be useful without being trusted blindly. The "
-        "relational schema keeps each fact in one place, enforced by keys and CHECK constraints. The summary, search and "
-        "extraction features are built from those rows, and every summary statement that asserts a fact carries the tag "
-        f"of its source row. On {s['real']} real, de-identified MIMIC-IV patients, all {fmt_int(s['cits_total'])} citations "
-        "in the generated summaries matched a stored record, and questions with no supporting record are refused rather "
-        "than answered. The system is secured with bcrypt, JWT and role checks, records an audit trail, is covered by "
-        "automated backend and frontend tests, and is deployed publicly."
+        "MedVault AI stores real patient histories in a normalised relational database and adds AI features that never "
+        f"invent facts: all {fmt_int(s['cits_total'])} citations in the generated summaries pointed to real stored records, "
+        "and questions with no matching record are refused. The system is secured with hashed passwords, tokens and "
+        "roles, is tested automatically, and is deployed online."
     )
-    R.p(
-        "The project met its objectives (Chapter 3). The main lesson was that grounding is easier to guarantee when the "
-        "AI layer assembles statements from identified rows than when it writes free text and the citations are checked "
-        "afterwards."
-    )
-
-    # ---------- Chapter 14
-    R.h1("Chapter 14: Limitations and Future Scope")
-    R.h2("14.1 Limitations")
+    R.p("**Limitations**")
     R.bullets([
-        "**Keyword and synonym retrieval.** Search matches words and a hand-built synonym list. It does not understand meaning: a question phrased with words that are not in the record or the synonym map can miss relevant rows, and a common word (for example \"fever\" in \"Ebola hemorrhagic fever\") can match unrelated rows.",
-        "**Rule-based note extraction.** The extraction catalogues are small (14 symptom groups, 8 conditions, 12 drugs). A note about heart failure, for example, yields the breathlessness symptom but no diagnosis or drug.",
-        f"**Demo-size dataset.** The MIMIC-IV demo has {s['real']} patients and no free-text notes, names or allergies, so the summaries are built from coded data and dates are approximate within about three years.",
-        "**Temporary storage on the free deployment.** On Vercel the SQLite file lives in `/tmp` and is rebuilt on a cold start, so changes made in the live demo are not permanent. A hosted PostgreSQL database would remove this limit.",
-        "**No standards-based exchange.** There is no FHIR or HL7 import or export, so the system cannot exchange records with hospital systems.",
-        "**No imaging.** X-rays, scans and reports in image or PDF form are not stored.",
-        "**Coarse roles.** Doctor and administrator currently have the same permissions on most routes; finer rules (for example, a doctor sees only assigned patients) are not enforced.",
+        "Search matches keywords and synonyms, not meaning.",
+        f"The free demo dataset has only {s['real']} patients and no names or free-text notes.",
+        "On the free hosting plan, changes made in the live demo are reset when the server restarts.",
     ])
-    R.h2("14.2 Future scope")
+    R.p("**Future scope**")
     R.bullets([
-        "Vector (embedding) search alongside keyword search, so questions match by meaning, while still returning only stored rows with their tags.",
-        "A language model for the summary text, constrained to the citation index and checked by the same validator.",
-        "FHIR R4 export and import of patients, encounters, conditions, medication requests and observations.",
-        "Storage of imaging and scanned documents, linked to visits.",
-        "A persistent PostgreSQL deployment, row-level access rules per assigned doctor, and patient consent records.",
-        "Evaluation with clinicians on time saved and on the usefulness of the summaries.",
+        "Meaning-based (vector) search and an LLM-written summary, still checked against the database.",
+        "A permanent PostgreSQL database and finer per-doctor access rules.",
+        "Support for medical images and scanned reports.",
     ])
 
-    # ---------- References
-    R.h1("References")
+    R.h1("References", new_page=False)
     refs = [
-        "Johnson A, Bulgarelli L, Pollard T, Horng S, Celi LA, Mark R. MIMIC-IV Clinical Database Demo (version 2.2). PhysioNet. 2023. https://doi.org/10.13026/dp1f-ex47",
-        "Johnson A, Bulgarelli L, Pollard T, Celi LA, Mark R, Horng S. MIMIC-IV-ED Demo (version 2.2). PhysioNet. 2023. https://physionet.org/content/mimic-iv-ed-demo/2.2/",
-        "Goldberger A, Amaral L, Glass L, Hausdorff J, Ivanov PC, Mark R, et al. PhysioBank, PhysioToolkit, and PhysioNet: Components of a new research resource for complex physiologic signals. Circulation. 2000;101(23):e215-e220.",
-        "Open Data Commons. Open Database License (ODbL) v1.0. https://opendatacommons.org/licenses/odbl/1-0/",
-        "World Health Organization. International Statistical Classification of Diseases and Related Health Problems, 10th Revision (ICD-10). Geneva: WHO.",
-        "Gray H. Anatomy of the Human Body. 20th ed., revised by W. H. Lewis. Philadelphia: Lea & Febiger; 1918. (Public-domain illustrations used on the landing page.)",
-        "FastAPI documentation. https://fastapi.tiangolo.com/",
-        "React documentation. https://react.dev/",
-        "SQLAlchemy 2.0 documentation. https://docs.sqlalchemy.org/en/20/",
-        "three.js documentation. https://threejs.org/docs/",
-        "Pydantic documentation. https://docs.pydantic.dev/",
-        "Vercel documentation: Python runtime and rewrites. https://vercel.com/docs",
+        "Johnson A, et al. MIMIC-IV Clinical Database Demo (version 2.2). PhysioNet. 2023. https://doi.org/10.13026/dp1f-ex47",
         "Codd EF. A relational model of data for large shared data banks. Communications of the ACM. 1970;13(6):377-387.",
+        "FastAPI documentation. https://fastapi.tiangolo.com/",
+        "SQLAlchemy 2.0 documentation. https://docs.sqlalchemy.org/en/20/",
+        "React documentation. https://react.dev/",
     ]
     for i, ref in enumerate(refs, 1):
         para = R.p(f"[{i}] {ref}", align=WD_ALIGN_PARAGRAPH.LEFT)
