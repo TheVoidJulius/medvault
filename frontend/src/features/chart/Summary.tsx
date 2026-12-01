@@ -86,7 +86,7 @@ export function Summary({ patient, stale }: { patient: PatientDetail; stale: num
     setError(null);
     try {
       const next = await api<AISummaryResponse>(`/api/ai/patients/${patient.id}/summary?refresh=${refresh}`);
-      if (id === latestRequest.current) setSummary(next);
+      if (id === latestRequest.current) { setFlagged({}); setSummary(next); }
     } catch (err) {
       if (id === latestRequest.current) setError(errorText(err));
     } finally {
