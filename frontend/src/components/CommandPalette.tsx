@@ -101,7 +101,7 @@ export function CommandPalette({
                 e.preventDefault();
                 setCursor((c) => Math.max(c - 1, 0));
               }
-              if (e.key === 'Enter') run(results[cursor]);
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing) run(results[cursor]);
             }}
             placeholder="Find a patient by name, MRN or condition, or type a command"
             aria-label="Search patients and commands"
