@@ -89,7 +89,10 @@ export function CommandPalette({
               setCursor(0);
             }}
             onKeyDown={(e) => {
-              if (e.key === 'Escape') onClose();
+              if (e.key === 'Escape') {
+                e.preventDefault();
+                onClose();
+              }
               if (e.key === 'ArrowDown') {
                 e.preventDefault();
                 setCursor((c) => Math.min(c + 1, results.length - 1));

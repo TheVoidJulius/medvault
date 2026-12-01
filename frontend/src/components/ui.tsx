@@ -185,7 +185,10 @@ export function Textarea({ id, label, hint, required, className, ...rest }: Text
 function useEscape(open: boolean, onClose: () => void) {
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    // Skip Escape that an overlay above (e.g. the command palette) already handled.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.defaultPrevented) onClose();
+    };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onClose]);
