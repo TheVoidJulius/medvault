@@ -82,7 +82,8 @@ export function QueryPanel({ scopePatient, initialQuery, showScope = false }: { 
           rows={2}
           onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey) {
+            // Enter during IME composition confirms the candidate, not the question.
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
               run();
             }
