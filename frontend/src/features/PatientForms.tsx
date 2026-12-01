@@ -226,8 +226,11 @@ export function AllergyModal({ patient, open, onClose, onSaved }: { patient: Pat
     if (open) setForm({ allergen: '', reaction: '', severity: 'Moderate', status: 'Active' });
   }, [open]);
   const { busy, error, submit } = useSubmit(async () => {
-    await api(`/api/patients/${patient.id}/allergies`, { method: 'POST', body: JSON.stringify(form) });
-    onSaved(form.allergen);
+    const allergen = form.allergen.trim();
+    const reaction = form.reaction.trim();
+    if (!allergen || !reaction) throw new Error('Enter the allergen and what happened. Spaces alone do not count.');
+    await api(`/api/patients/${patient.id}/allergies`, { method: 'POST', body: JSON.stringify({ ...form, allergen, reaction }) });
+    onSaved(allergen);
   });
   return (
     <Modal open={open} onClose={onClose} title="Record an allergy" description="Active allergies show on every screen of this chart." width="max-w-lg">
@@ -264,11 +267,13 @@ export function HistoryModal({ patient, open, onClose, onSaved }: { patient: Pat
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
   const { busy, error, submit } = useSubmit(async () => {
+    const condition = form.condition_name.trim();
+    if (!condition) throw new Error('Enter the condition. Spaces alone do not count.');
     await api(`/api/patients/${patient.id}/history`, {
       method: 'POST',
-      body: JSON.stringify({ ...form, onset_date: nullIfBlank(form.onset_date), notes: nullIfBlank(form.notes) }),
+      body: JSON.stringify({ ...form, condition_name: condition, onset_date: nullIfBlank(form.onset_date), notes: nullIfBlank(form.notes) }),
     });
-    onSaved(form.condition_name);
+    onSaved(condition);
   });
   return (
     <Modal open={open} onClose={onClose} title="Add to medical history" width="max-w-lg">
