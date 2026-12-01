@@ -38,25 +38,27 @@ export function QueryPanel({ scopePatient, initialQuery, showScope = false }: { 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const latestRequest = useRef(0);
 
   const run = async (question = q, s = scope) => {
     if (!question.trim()) {
       setError('Type a question about the records first.');
       return;
     }
+    const requestId = ++latestRequest.current;
+    const isLatest = () => requestId === latestRequest.current;
     setLoading(true);
     setError(null);
     try {
-      setResult(
-        await api<AIQueryResponse>('/api/ai/query', {
-          method: 'POST',
-          body: JSON.stringify({ query: question, patient_id: s === 'all' ? null : s }),
-        }),
-      );
+      const response = await api<AIQueryResponse>('/api/ai/query', {
+        method: 'POST',
+        body: JSON.stringify({ query: question, patient_id: s === 'all' ? null : s }),
+      });
+      if (isLatest()) setResult(response);
     } catch (err) {
-      setError(errorText(err));
+      if (isLatest()) setError(errorText(err));
     } finally {
-      setLoading(false);
+      if (isLatest()) setLoading(false);
     }
   };
 
