@@ -88,10 +88,14 @@ SYNONYM_MAP = {
 }
 
 
+ICD9_E_CODE_RE = re.compile(r"^E(?:8[0-9]{2}|9[0-9]{2})(?:\.[0-9]{1,2})?$")  # E800-E999, letters never appear
+ICD9_V_CODE_RE = re.compile(r"^V(?:0[1-9]|[1-8][0-9]|9[01])(?:\.[0-9]{1,2})?$")  # V01-V91, at most 2 decimals
+
+
 def icd_system(code: str) -> str:
     """Label a stored code as ICD-9 or ICD-10. MIMIC admissions before late 2015 use ICD-9 (e.g. 401.9, V70.7, E879.0)."""
     c = code.strip().upper()
-    if c[:1].isdigit() or (c.startswith("V") and c[1:3].isdigit()) or (c.startswith("E") and c[1:4].isdigit()):
+    if c[:1].isdigit() or ICD9_E_CODE_RE.match(c) or ICD9_V_CODE_RE.match(c):
         return "ICD-9"
     return "ICD-10"
 
@@ -115,18 +119,47 @@ def load_full_patient(db: Session, patient_id: int) -> Optional[Patient]:
 
 
 def compute_records_hash(patient: Patient) -> str:
+    """Fingerprint every mutable field the summary is built from, so any edit invalidates the cache."""
     parts = [
         f"P:{patient.id}:{patient.updated_at}",
-        f"A:{len(patient.allergies)}:" + ",".join(f"{a.id}-{a.status}" for a in sorted(patient.allergies, key=lambda x: x.id)),
-        f"H:{len(patient.medical_history)}:" + ",".join(f"{h.id}-{h.status}" for h in sorted(patient.medical_history, key=lambda x: x.id)),
+        "A:" + _digest([
+            (a.id, a.allergen, a.reaction, a.severity, a.status) for a in sorted(patient.allergies, key=lambda x: x.id)
+        ]),
+        "H:" + _digest([
+            (h.id, h.condition_name, h.category, str(h.onset_date), h.status, h.notes)
+            for h in sorted(patient.medical_history, key=lambda x: x.id)
+        ]),
     ]
     for v in sorted(patient.visits, key=lambda x: x.id):
-        parts.append(
-            f"V:{v.id}:{v.visit_date.isoformat()}:{len(v.symptoms)}:{len(v.diagnoses)}:"
-            f"{len(v.prescriptions)}:{len(v.clinical_notes)}:{len(v.test_results)}"
-        )
+        rows = [
+            (
+                "visit", v.visit_date.isoformat(), v.visit_type, v.chief_complaint, v.vitals_bp, v.vitals_hr,
+                v.vitals_temp_c, v.vitals_spo2, v.vitals_weight_kg, v.treatment_plan, str(v.follow_up_date),
+                str(v.updated_at),
+            ),
+            *[("sym", s.id, s.name, s.severity, s.duration_days, s.notes) for s in sorted(v.symptoms, key=lambda x: x.id)],
+            *[("dx", d.id, d.condition_name, d.icd10_code, d.status, d.notes) for d in sorted(v.diagnoses, key=lambda x: x.id)],
+            *[
+                ("rx", r.id, r.medication_id, r.dosage, r.frequency, r.duration_days, r.instructions)
+                for r in sorted(v.prescriptions, key=lambda x: x.id)
+            ],
+            *[
+                ("note", n.id, n.note_type, n.content)
+                for n in sorted(v.clinical_notes, key=lambda x: x.id)
+            ],
+            *[
+                ("lab", t.id, t.test_name, t.value, t.unit, t.reference_range, t.flag, str(t.result_date), t.remarks)
+                for t in sorted(v.test_results, key=lambda x: x.id)
+            ],
+        ]
+        parts.append(f"V:{v.id}:{_digest(rows)}")
     raw = "|".join(parts)
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:32]
+
+
+def _digest(rows: Any) -> str:
+    """Stable short digest of nested row data; json keeps field boundaries unambiguous."""
+    return hashlib.sha256(json.dumps(rows, default=str).encode("utf-8")).hexdigest()[:16]
 
 
 def build_citation_index(patient: Patient) -> Dict[str, CitationRef]:
@@ -710,16 +743,18 @@ def _try_gemini_executive_enhancement(
             "Never invent facts. Return JSON: {\"statements\": [{\"text\": \"...\", \"citations\": [\"V-1\"]}]}.\n\n"
             + "\n".join(context_lines)
         )
+        # Key goes in a header, not the query string, so it cannot leak into URL logs.
         url = (
             f"https://generativelanguage.googleapis.com/v1beta/models/"
-            f"{settings.GEMINI_MODEL}:generateContent?key={settings.GEMINI_API_KEY}"
+            f"{settings.GEMINI_MODEL}:generateContent"
         )
+        headers = {"x-goog-api-key": settings.GEMINI_API_KEY}
         payload = {
             "contents": [{"parts": [{"text": prompt}]}],
             "generationConfig": {"temperature": 0.1, "responseMimeType": "application/json"},
         }
         with httpx.Client(timeout=8.0) as client:
-            resp = client.post(url, json=payload)
+            resp = client.post(url, json=payload, headers=headers)
             if resp.status_code != 200:
                 return None
             body = resp.json()
@@ -745,9 +780,13 @@ def parse_natural_language_query(query: str) -> Dict[str, Any]:
     date_from: Optional[datetime] = None
 
     # Parse relative timeframes
-    years_match = re.search(r"last\s+(\d+|one|two|three|five)\s+years?", q_lower)
-    months_match = re.search(r"last\s+(\d+|three|six|twelve)\s+months?", q_lower)
-    word_to_num = {"one": 1, "two": 2, "three": 3, "five": 5, "six": 6, "twelve": 12}
+    word_to_num = {
+        "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6,
+        "seven": 7, "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12,
+    }
+    number_words = "|".join(word_to_num)
+    years_match = re.search(rf"last\s+(\d+|{number_words})\s+years?", q_lower)
+    months_match = re.search(rf"last\s+(\d+|{number_words})\s+months?", q_lower)
 
     if years_match:
         val = years_match.group(1)
@@ -783,7 +822,7 @@ def parse_natural_language_query(query: str) -> Dict[str, Any]:
 
     # Tokenize keywords & expand clinical synonyms
     raw_tokens = re.findall(r"[a-z0-9]+", q_lower)
-    keywords = [t for t in raw_tokens if t not in STOPWORDS and len(t) > 2]
+    keywords = [t for t in raw_tokens if t not in STOPWORDS and (len(t) > 2 or t in SYNONYM_MAP)]
     expanded_terms = set(keywords)
     for kw in list(keywords):
         if kw in SYNONYM_MAP:
@@ -810,6 +849,12 @@ def parse_natural_language_query(query: str) -> Dict[str, Any]:
         "expanded_clinical_terms": sorted(clinical_terms),
         "is_recurring_check": is_recurring_query,
     }
+
+
+def contains_whole_term(term: str, text: str) -> bool:
+    """True when `term` appears in `text` as whole word(s), so 'iron' does not match 'environmental'.
+    Lookarounds rather than \\b so terms that begin or end with punctuation, such as 'alt (sgpt)', still work."""
+    return re.search(r"(?<!\w)" + re.escape(term) + r"(?!\w)", text) is not None
 
 
 def answer_natural_language_query(
@@ -866,7 +911,7 @@ def answer_natural_language_query(
         matched: List[str] = []
         score = 0.0
         # Exact multi-word phrases from the question ("heart failure") outrank scattered single-word hits.
-        score += 10.0 * sum(1 for ph in phrases if ph in blob_lower)
+        score += 10.0 * sum(1 for ph in phrases if contains_whole_term(ph, blob_lower))
         if flag and flag in wanted_flags:
             score += 6.0
 
@@ -875,11 +920,11 @@ def answer_natural_language_query(
 
         if clinical_terms:
             for term in clinical_terms:
-                if term in blob_lower:
+                if contains_whole_term(term, blob_lower):
                     matched.append(term)
                     # Words the clinician typed count more than synonyms added by expansion.
                     score += 6.0 if term in keywords else 2.0
-                elif term in context_lower:
+                elif contains_whole_term(term, context_lower):
                     matched.append(term)
                     score += 1.0
             if not matched:
@@ -1214,7 +1259,7 @@ def extract_structured_clinical_note(note_text: str) -> NoteExtractionResponse:
 
     mentioned_medications = []
     for med_name, default_sig in med_catalog:
-        base_word = med_name.split()[0].lower()
+        base_word = re.split(r"[\s/+]+", med_name.strip())[0].lower()
         if base_word in text_lower:
             mentioned_medications.append({"medication": med_name, "dosage_notes": default_sig})
 

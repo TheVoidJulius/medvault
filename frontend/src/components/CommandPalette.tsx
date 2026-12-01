@@ -89,7 +89,10 @@ export function CommandPalette({
               setCursor(0);
             }}
             onKeyDown={(e) => {
-              if (e.key === 'Escape') onClose();
+              if (e.key === 'Escape') {
+                e.preventDefault();
+                onClose();
+              }
               if (e.key === 'ArrowDown') {
                 e.preventDefault();
                 setCursor((c) => Math.min(c + 1, results.length - 1));
@@ -98,7 +101,7 @@ export function CommandPalette({
                 e.preventDefault();
                 setCursor((c) => Math.max(c - 1, 0));
               }
-              if (e.key === 'Enter') run(results[cursor]);
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing) run(results[cursor]);
             }}
             placeholder="Find a patient by name, MRN or condition, or type a command"
             aria-label="Search patients and commands"

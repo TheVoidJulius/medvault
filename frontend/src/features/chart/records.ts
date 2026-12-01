@@ -98,6 +98,9 @@ export function conditionGroups(patient: PatientDetail): ConditionGroup[] {
 
 export type VitalState = 'normal' | 'abnormal' | 'unknown';
 
+/** Blood pressure outside the simple adult band (systolic 90–139, diastolic 60–89). Shared by the chart tiles and the vitals strip. */
+export const isBpAbnormal = (sys: number, dia: number) => sys >= 140 || dia >= 90 || sys < 90 || dia < 60;
+
 export interface VitalReading {
   label: string;
   value: string;
@@ -128,7 +131,7 @@ export function latestVitals(patient: PatientDetail): VitalReading[] {
       label: 'Blood pressure',
       value: bpN ? `${bpN.sys}/${bpN.dia}` : '—',
       unit: 'mmHg',
-      state: !bpN ? 'unknown' : bpN.sys >= 140 || bpN.dia >= 90 || bpN.sys < 90 || bpN.dia < 60 ? 'abnormal' : 'normal',
+      state: !bpN ? 'unknown' : isBpAbnormal(bpN.sys, bpN.dia) ? 'abnormal' : 'normal',
       date: bp?.date,
       hint: 'Normal 90–139 over 60–89',
     },
@@ -157,4 +160,21 @@ export function latestVitals(patient: PatientDetail): VitalReading[] {
       hint: 'Normal 35.5–37.9',
     },
   ];
+}
+
+/**
+ * Merge AI-extracted rows into the rows the clinician already has: keep their rows,
+ * drop blank placeholders, and append extracted items whose name is not already listed (case-insensitive).
+ */
+export function mergeRows<T>(existing: T[], incoming: T[], keyOf: (row: T) => string, blank: () => T): T[] {
+  const norm = (s: string) => s.trim().toLowerCase();
+  const kept = existing.filter((r) => norm(keyOf(r)) !== '');
+  const seen = new Set(kept.map((r) => norm(keyOf(r))));
+  for (const r of incoming) {
+    const k = norm(keyOf(r));
+    if (!k || seen.has(k)) continue;
+    seen.add(k);
+    kept.push(r);
+  }
+  return kept.length ? kept : [blank()];
 }
