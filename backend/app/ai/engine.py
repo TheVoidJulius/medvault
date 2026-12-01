@@ -115,18 +115,47 @@ def load_full_patient(db: Session, patient_id: int) -> Optional[Patient]:
 
 
 def compute_records_hash(patient: Patient) -> str:
+    """Fingerprint every mutable field the summary is built from, so any edit invalidates the cache."""
     parts = [
         f"P:{patient.id}:{patient.updated_at}",
-        f"A:{len(patient.allergies)}:" + ",".join(f"{a.id}-{a.status}" for a in sorted(patient.allergies, key=lambda x: x.id)),
-        f"H:{len(patient.medical_history)}:" + ",".join(f"{h.id}-{h.status}" for h in sorted(patient.medical_history, key=lambda x: x.id)),
+        "A:" + _digest([
+            (a.id, a.allergen, a.reaction, a.severity, a.status) for a in sorted(patient.allergies, key=lambda x: x.id)
+        ]),
+        "H:" + _digest([
+            (h.id, h.condition_name, h.category, str(h.onset_date), h.status, h.notes)
+            for h in sorted(patient.medical_history, key=lambda x: x.id)
+        ]),
     ]
     for v in sorted(patient.visits, key=lambda x: x.id):
-        parts.append(
-            f"V:{v.id}:{v.visit_date.isoformat()}:{len(v.symptoms)}:{len(v.diagnoses)}:"
-            f"{len(v.prescriptions)}:{len(v.clinical_notes)}:{len(v.test_results)}"
-        )
+        rows = [
+            (
+                "visit", v.visit_date.isoformat(), v.visit_type, v.chief_complaint, v.vitals_bp, v.vitals_hr,
+                v.vitals_temp_c, v.vitals_spo2, v.vitals_weight_kg, v.treatment_plan, str(v.follow_up_date),
+                str(v.updated_at),
+            ),
+            *[("sym", s.id, s.name, s.severity, s.duration_days, s.notes) for s in sorted(v.symptoms, key=lambda x: x.id)],
+            *[("dx", d.id, d.condition_name, d.icd10_code, d.status, d.notes) for d in sorted(v.diagnoses, key=lambda x: x.id)],
+            *[
+                ("rx", r.id, r.medication_id, r.dosage, r.frequency, r.duration_days, r.instructions)
+                for r in sorted(v.prescriptions, key=lambda x: x.id)
+            ],
+            *[
+                ("note", n.id, n.note_type, n.content)
+                for n in sorted(v.clinical_notes, key=lambda x: x.id)
+            ],
+            *[
+                ("lab", t.id, t.test_name, t.value, t.unit, t.reference_range, t.flag, str(t.result_date), t.remarks)
+                for t in sorted(v.test_results, key=lambda x: x.id)
+            ],
+        ]
+        parts.append(f"V:{v.id}:{_digest(rows)}")
     raw = "|".join(parts)
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:32]
+
+
+def _digest(rows: Any) -> str:
+    """Stable short digest of nested row data; json keeps field boundaries unambiguous."""
+    return hashlib.sha256(json.dumps(rows, default=str).encode("utf-8")).hexdigest()[:16]
 
 
 def build_citation_index(patient: Patient) -> Dict[str, CitationRef]:
