@@ -115,6 +115,24 @@ def test_patient_crud_and_validation_boundaries(client: TestClient, auth_headers
     assert updated.json()["address"] == "Saket, New Delhi"
 
 
+def test_patient_update_rejects_null_and_invalid_required_fields(client: TestClient, auth_headers: dict[str, str]):
+    """Core Invariant: Patient updates reject explicit nulls and invalid values for NOT NULL columns with 422 instead of a database error."""
+    aarav_id = client.get("/api/patients?q=Aarav", headers=auth_headers).json()[0]["id"]
+
+    for payload in (
+        {"first_name": None},
+        {"last_name": None},
+        {"phone": None},
+        {"phone": "   "},
+        {"date_of_birth": None},
+        {"sex": None},
+        {"sex": "Unknown"},
+        {"is_active": None},
+    ):
+        resp = client.put(f"/api/patients/{aarav_id}", json=payload, headers=auth_headers)
+        assert resp.status_code == 422, payload
+
+
 def test_visit_creation_and_sql_aggregation_invariant(client: TestClient, auth_headers: dict[str, str]):
     """Core Invariant: Visit creation enforces vital-sign bounds and increments SQL GROUP BY dashboard counts monotonically."""
     before_dash = client.get("/api/dashboard/stats", headers=auth_headers).json()
