@@ -183,6 +183,25 @@ class TestResultOut(TestResultBase):
     visit_id: int
 
 
+def _validate_chief_complaint_value(v: str) -> str:
+    cleaned = v.strip()
+    if not cleaned:
+        raise ValueError("Chief complaint cannot be blank.")
+    return cleaned
+
+
+def _validate_hr_value(v: Optional[int]) -> Optional[int]:
+    if v is not None and not (20 <= v <= 300):
+        raise ValueError("Heart rate (vitals_hr) must be between 20 and 300 bpm.")
+    return v
+
+
+def _validate_spo2_value(v: Optional[int]) -> Optional[int]:
+    if v is not None and not (50 <= v <= 100):
+        raise ValueError("Oxygen saturation (vitals_spo2) must be between 50 and 100%.")
+    return v
+
+
 class VisitCreate(BaseModel):
     doctor_id: Optional[int] = None
     visit_date: Optional[datetime] = None
@@ -204,24 +223,17 @@ class VisitCreate(BaseModel):
     @field_validator("chief_complaint")
     @classmethod
     def validate_chief_complaint(cls, v: str) -> str:
-        cleaned = v.strip()
-        if not cleaned:
-            raise ValueError("Chief complaint cannot be blank.")
-        return cleaned
+        return _validate_chief_complaint_value(v)
 
     @field_validator("vitals_hr")
     @classmethod
     def validate_hr(cls, v: Optional[int]) -> Optional[int]:
-        if v is not None and not (20 <= v <= 300):
-            raise ValueError("Heart rate (vitals_hr) must be between 20 and 300 bpm.")
-        return v
+        return _validate_hr_value(v)
 
     @field_validator("vitals_spo2")
     @classmethod
     def validate_spo2(cls, v: Optional[int]) -> Optional[int]:
-        if v is not None and not (50 <= v <= 100):
-            raise ValueError("Oxygen saturation (vitals_spo2) must be between 50 and 100%.")
-        return v
+        return _validate_spo2_value(v)
 
 
 class VisitUpdate(BaseModel):
@@ -234,6 +246,30 @@ class VisitUpdate(BaseModel):
     vitals_weight_kg: Optional[str] = None
     treatment_plan: Optional[str] = None
     follow_up_date: Optional[date] = None
+
+    @field_validator("visit_type")
+    @classmethod
+    def validate_visit_type(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            raise ValueError("visit_type cannot be null.")
+        return v
+
+    @field_validator("chief_complaint")
+    @classmethod
+    def validate_chief_complaint(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            raise ValueError("chief_complaint cannot be null.")
+        return _validate_chief_complaint_value(v)
+
+    @field_validator("vitals_hr")
+    @classmethod
+    def validate_hr(cls, v: Optional[int]) -> Optional[int]:
+        return _validate_hr_value(v)
+
+    @field_validator("vitals_spo2")
+    @classmethod
+    def validate_spo2(cls, v: Optional[int]) -> Optional[int]:
+        return _validate_spo2_value(v)
 
 
 class VisitOut(BaseModel):
