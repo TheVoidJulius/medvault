@@ -240,3 +240,43 @@ def test_clinical_note_entity_extraction_boundaries(client: TestClient, auth_hea
     assert any("Headache" in s["name"] for s in body["extracted_symptoms"])
     assert any("Migraine" in d["condition_name"] for d in body["suspected_diagnoses"])
     assert any("Sumatriptan" in m["medication"] for m in body["mentioned_medications"])
+
+
+def test_enum_fields_reject_values_outside_db_check_constraints(client: TestClient, auth_headers: dict[str, str]):
+    """Core Invariant: Enumerated clinical fields reject values the database CHECK constraints would refuse, with 422 instead of a 500."""
+    aarav_id = client.get("/api/patients?q=Aarav", headers=auth_headers).json()[0]["id"]
+
+    bad_allergy = client.post(
+        f"/api/patients/{aarav_id}/allergies",
+        json={"allergen": "Dust", "reaction": "Sneezing", "severity": "Extreme"},
+        headers=auth_headers,
+    )
+    assert bad_allergy.status_code == 422
+
+    bad_history = client.post(
+        f"/api/patients/{aarav_id}/history",
+        json={"condition_name": "Asthma", "category": "Genetic"},
+        headers=auth_headers,
+    )
+    assert bad_history.status_code == 422
+
+    bad_visit = client.post(
+        f"/api/patients/{aarav_id}/visits",
+        json={
+            "visit_type": "Walk-in",
+            "chief_complaint": "Checkup",
+            "symptoms": [{"name": "Cough", "severity": "Extreme"}],
+            "diagnoses": [{"condition_name": "Flu", "status": "Maybe"}],
+            "clinical_notes": [{"note_type": "Memo", "content": "Seen."}],
+            "test_results": [{"test_name": "CBC", "value": "10", "flag": "Unknown", "result_date": "2026-01-01"}],
+        },
+        headers=auth_headers,
+    )
+    assert bad_visit.status_code == 422
+
+    bad_visit_update = client.put(
+        f"/api/patients/visits/{client.get(f'/api/patients/{aarav_id}', headers=auth_headers).json()['visits'][0]['id']}",
+        json={"visit_type": "Walk-in"},
+        headers=auth_headers,
+    )
+    assert bad_visit_update.status_code == 422
