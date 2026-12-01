@@ -262,6 +262,12 @@ class VisitOut(BaseModel):
     test_results: List[TestResultOut] = Field(default_factory=list)
 
 
+def _validate_sex_value(v: str) -> str:
+    if v not in {"Male", "Female", "Other"}:
+        raise ValueError("sex must be one of: Male, Female, Other.")
+    return v
+
+
 class PatientCreate(BaseModel):
     first_name: str
     last_name: str
@@ -287,9 +293,7 @@ class PatientCreate(BaseModel):
     @field_validator("sex")
     @classmethod
     def validate_sex(cls, v: str) -> str:
-        if v not in {"Male", "Female", "Other"}:
-            raise ValueError("sex must be one of: Male, Female, Other.")
-        return v
+        return _validate_sex_value(v)
 
 
 class PatientUpdate(BaseModel):
@@ -304,6 +308,30 @@ class PatientUpdate(BaseModel):
     emergency_contact_name: Optional[str] = None
     emergency_contact_phone: Optional[str] = None
     is_active: Optional[bool] = None
+
+    @field_validator("first_name", "last_name", "phone")
+    @classmethod
+    def validate_non_empty_patient_fields(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            raise ValueError("Field cannot be null.")
+        cleaned = v.strip()
+        if not cleaned:
+            raise ValueError("Field cannot be empty or whitespace.")
+        return cleaned
+
+    @field_validator("date_of_birth", "is_active")
+    @classmethod
+    def validate_not_null(cls, v):
+        if v is None:
+            raise ValueError("Field cannot be null.")
+        return v
+
+    @field_validator("sex")
+    @classmethod
+    def validate_sex(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            raise ValueError("Field cannot be null.")
+        return _validate_sex_value(v)
 
 
 class PatientListItem(BaseModel):
