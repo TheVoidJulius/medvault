@@ -8,6 +8,7 @@ that recur, diagnoses that move from provisional to confirmed (or get ruled out)
 and lab values that trend across visits.
 """
 
+import re
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from random import Random
@@ -73,6 +74,28 @@ class Ctx:
     start: date
 
 
+def _range_flag(value: str, ref: str) -> Optional[str]:
+    """Low/Normal/High for a numeric value against a reference range such as "4.0 - 5.6", "< 100" or "> 90".
+
+    Returns None when the value is not a number or the range is not numeric (e.g. "Negative", "EF 55-70%").
+    """
+    if not re.fullmatch(r"-?\d+(\.\d+)?", value.replace(",", "").strip()):
+        return None
+    v = float(value.replace(",", "").strip())
+    bounds = ref.replace(",", "").split("(")[0].strip()
+    m = re.fullmatch(r"(\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)", bounds)
+    if m:
+        lo, hi = float(m.group(1)), float(m.group(2))
+        return "Low" if v < lo else "High" if v > hi else "Normal"
+    m = re.fullmatch(r"<\s*(\d+(?:\.\d+)?)", bounds)
+    if m:
+        return "High" if v >= float(m.group(1)) else "Normal"
+    m = re.fullmatch(r">\s*(\d+(?:\.\d+)?)", bounds)
+    if m:
+        return "Low" if v <= float(m.group(1)) else "Normal"
+    return None
+
+
 @dataclass
 class VisitSpec:
     day: int
@@ -86,6 +109,20 @@ class VisitSpec:
     note: str
     labs: List[Tuple[str, str, str, str, str, str]] = field(default_factory=list)
     note_type: str = "SOAP"
+
+    def __post_init__(self) -> None:
+        # Flags are derived from the value and reference range so they can never contradict them.
+        # "Critical" is a clinician-set severity, so it is kept whenever the value is out of range.
+        fixed = []
+        for name, value, unit, ref, flag, remarks in self.labs:
+            computed = _range_flag(value, ref)
+            if computed is None:
+                fixed.append((name, value, unit, ref, flag, remarks))
+                continue
+            if flag == "Critical" and computed != "Normal":
+                computed = "Critical"
+            fixed.append((name, value, unit, ref, computed, remarks))
+        self.labs = fixed
 
 
 @dataclass
