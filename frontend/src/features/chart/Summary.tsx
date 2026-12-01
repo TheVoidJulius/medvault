@@ -102,7 +102,17 @@ export function Summary({ patient, stale }: { patient: PatientDetail; stale: num
   const flaggedCount = useMemo(() => Object.values(flagged).filter(Boolean).length, [flagged]);
   const toggle = (key: string) => setFlagged((f) => ({ ...f, [key]: !f[key] }));
 
-  if (error) return <Notice tone="error">{error}</Notice>;
+  if (error)
+    return (
+      <Notice tone="error">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <span>{error}</span>
+          <Button size="sm" onClick={() => load(false)} icon={<RefreshCw className="h-3.5 w-3.5" />}>
+            Retry
+          </Button>
+        </div>
+      </Notice>
+    );
   if (loading || !summary) {
     return (
       <div className="space-y-3" aria-label="Generating summary">
