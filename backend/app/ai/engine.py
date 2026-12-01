@@ -812,6 +812,12 @@ def parse_natural_language_query(query: str) -> Dict[str, Any]:
     }
 
 
+def contains_whole_term(term: str, text: str) -> bool:
+    """True when `term` appears in `text` as whole word(s), so 'iron' does not match 'environmental'.
+    Lookarounds rather than \\b so terms that begin or end with punctuation, such as 'alt (sgpt)', still work."""
+    return re.search(r"(?<!\w)" + re.escape(term) + r"(?!\w)", text) is not None
+
+
 def answer_natural_language_query(
     db: Session, query: str, patient_id: Optional[int] = None
 ) -> AIQueryResponse:
@@ -866,7 +872,7 @@ def answer_natural_language_query(
         matched: List[str] = []
         score = 0.0
         # Exact multi-word phrases from the question ("heart failure") outrank scattered single-word hits.
-        score += 10.0 * sum(1 for ph in phrases if ph in blob_lower)
+        score += 10.0 * sum(1 for ph in phrases if contains_whole_term(ph, blob_lower))
         if flag and flag in wanted_flags:
             score += 6.0
 
@@ -875,11 +881,11 @@ def answer_natural_language_query(
 
         if clinical_terms:
             for term in clinical_terms:
-                if term in blob_lower:
+                if contains_whole_term(term, blob_lower):
                     matched.append(term)
                     # Words the clinician typed count more than synonyms added by expansion.
                     score += 6.0 if term in keywords else 2.0
-                elif term in context_lower:
+                elif contains_whole_term(term, context_lower):
                     matched.append(term)
                     score += 1.0
             if not matched:
