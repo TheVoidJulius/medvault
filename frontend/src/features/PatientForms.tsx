@@ -1,5 +1,6 @@
 import { FormEvent, ReactNode, useEffect, useState } from 'react';
 import { Button, Input, Modal, Notice, Select, Textarea } from '../components/ui';
+import { localIsoDate } from '../lib/format';
 import { errorText } from '../lib/http';
 import type { PatientDetail, Visit } from '../lib/types';
 import { useWorkspace } from '../workspace';
@@ -8,6 +9,7 @@ export const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 const VISIT_TYPES = ['OPD', 'Follow-up', 'Emergency', 'Inpatient', 'Telehealth'];
 
 const nullIfBlank = (v: string) => (v.trim() ? v.trim() : null);
+const DOB_FUTURE_ERROR = 'Date of birth cannot be in the future.';
 
 function Actions({ onCancel, busy, submitLabel }: { onCancel: () => void; busy: boolean; submitLabel: string }) {
   return (
@@ -69,6 +71,7 @@ export function RegisterPatientModal({ open, onClose, onCreated }: { open: boole
   }, [open]);
 
   const { busy, error, submit } = useSubmit(async () => {
+    if (form.date_of_birth > localIsoDate()) throw new Error(DOB_FUTURE_ERROR);
     const created = await api<PatientDetail>('/api/patients', {
       method: 'POST',
       body: JSON.stringify({
@@ -99,7 +102,7 @@ export function RegisterPatientModal({ open, onClose, onCreated }: { open: boole
           <Input label="Last name" required value={form.last_name} onChange={set('last_name')} />
         </Grid>
         <Grid cols={3}>
-          <Input label="Date of birth" type="date" required value={form.date_of_birth} onChange={set('date_of_birth')} />
+          <Input label="Date of birth" type="date" required max={localIsoDate()} value={form.date_of_birth} onChange={set('date_of_birth')} />
           <Select label="Sex" value={form.sex} onChange={set('sex')}>
             <option>Female</option>
             <option>Male</option>
@@ -166,6 +169,7 @@ export function EditPatientModal({
   const set = (k: keyof ReturnType<typeof initial>) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
   const { busy, error, submit } = useSubmit(async () => {
+    if (form.date_of_birth > localIsoDate()) throw new Error(DOB_FUTURE_ERROR);
     const saved = await api<PatientDetail>(`/api/patients/${patient.id}`, {
       method: 'PUT',
       body: JSON.stringify({
@@ -188,7 +192,7 @@ export function EditPatientModal({
           <Input label="Last name" required value={form.last_name} onChange={set('last_name')} />
         </Grid>
         <Grid cols={3}>
-          <Input label="Date of birth" type="date" required value={form.date_of_birth} onChange={set('date_of_birth')} />
+          <Input label="Date of birth" type="date" required max={localIsoDate()} value={form.date_of_birth} onChange={set('date_of_birth')} />
           <Select label="Sex" value={form.sex} onChange={set('sex')}>
             <option>Female</option>
             <option>Male</option>
