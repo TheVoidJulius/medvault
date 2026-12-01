@@ -533,6 +533,9 @@ def update_visit_record(
     for field, val in payload.model_dump(exclude_unset=True).items():
         setattr(visit, field, val)
     visit.updated_at = datetime.now(timezone.utc)
+    patient = db.query(Patient).filter(Patient.id == visit.patient_id).first()
+    db.query(AISummaryCache).filter(AISummaryCache.patient_id == visit.patient_id).delete()
+    patient.updated_at = datetime.now(timezone.utc)
     db.commit()
 
     log_audit(

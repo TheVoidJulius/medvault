@@ -1,11 +1,18 @@
 const DAY = 86_400_000;
 
 export function ageFrom(dob: string, at: Date = new Date()): number {
-  const d = new Date(dob);
-  let age = at.getFullYear() - d.getFullYear();
-  const m = at.getMonth() - d.getMonth();
-  if (m < 0 || (m === 0 && at.getDate() < d.getDate())) age -= 1;
+  // Read the YYYY-MM-DD parts directly: new Date('YYYY-MM-DD') is UTC midnight and shifts a day west of UTC.
+  const [y, mo, day] = dob.slice(0, 10).split('-').map(Number);
+  let age = at.getFullYear() - y;
+  const m = at.getMonth() + 1 - mo;
+  if (m < 0 || (m === 0 && at.getDate() < day)) age -= 1;
   return age;
+}
+
+/** Local-calendar YYYY-MM-DD (not UTC, so it stays correct just after local midnight). */
+export function localIsoDate(d: Date = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
 export function formatDate(iso: string | null | undefined, opts: Intl.DateTimeFormatOptions = {}): string {

@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.deps import get_current_user, log_audit, require_roles
@@ -81,7 +81,7 @@ def list_doctors(
 
 @router.get("/audit-logs")
 def get_audit_logs(
-    limit: int = 40,
+    limit: int = Query(40, ge=1, le=500),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_roles("admin", "doctor")),
 ):

@@ -27,9 +27,13 @@ function Grid({ cols = 2, children }: { cols?: 2 | 3; children: ReactNode }) {
   return <div className={cols === 3 ? 'grid gap-3 sm:grid-cols-3' : 'grid gap-3 sm:grid-cols-2'}>{children}</div>;
 }
 
-function useSubmit(action: () => Promise<void>) {
+function useSubmit(open: boolean, action: () => Promise<void>) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Modals stay mounted, so clear any error from a previous session when the modal opens.
+  useEffect(() => {
+    if (open) setError(null);
+  }, [open]);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (busy) return;
@@ -71,7 +75,7 @@ export function RegisterPatientModal({ open, onClose, onCreated }: { open: boole
     if (open) setForm(EMPTY_PATIENT);
   }, [open]);
 
-  const { busy, error, submit } = useSubmit(async () => {
+  const { busy, error, submit } = useSubmit(open, async () => {
     if (!hasValidPhone(form.phone)) throw new Error(PHONE_ERROR);
     const created = await api<PatientDetail>('/api/patients', {
       method: 'POST',
@@ -169,7 +173,7 @@ export function EditPatientModal({
   }, [open, patient.id]);
   const set = (k: keyof ReturnType<typeof initial>) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
-  const { busy, error, submit } = useSubmit(async () => {
+  const { busy, error, submit } = useSubmit(open, async () => {
     if (!hasValidPhone(form.phone)) throw new Error(PHONE_ERROR);
     const saved = await api<PatientDetail>(`/api/patients/${patient.id}`, {
       method: 'PUT',
@@ -230,9 +234,12 @@ export function AllergyModal({ patient, open, onClose, onSaved }: { patient: Pat
   useEffect(() => {
     if (open) setForm({ allergen: '', reaction: '', severity: 'Moderate', status: 'Active' });
   }, [open]);
-  const { busy, error, submit } = useSubmit(async () => {
-    await api(`/api/patients/${patient.id}/allergies`, { method: 'POST', body: JSON.stringify(form) });
-    onSaved(form.allergen);
+  const { busy, error, submit } = useSubmit(open, async () => {
+    const allergen = form.allergen.trim();
+    const reaction = form.reaction.trim();
+    if (!allergen || !reaction) throw new Error('Enter the allergen and what happened. Spaces alone do not count.');
+    await api(`/api/patients/${patient.id}/allergies`, { method: 'POST', body: JSON.stringify({ ...form, allergen, reaction }) });
+    onSaved(allergen);
   });
   return (
     <Modal open={open} onClose={onClose} title="Record an allergy" description="Active allergies show on every screen of this chart." width="max-w-lg">
@@ -268,12 +275,14 @@ export function HistoryModal({ patient, open, onClose, onSaved }: { patient: Pat
     if (open) setForm(blank);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
-  const { busy, error, submit } = useSubmit(async () => {
+  const { busy, error, submit } = useSubmit(open, async () => {
+    const condition = form.condition_name.trim();
+    if (!condition) throw new Error('Enter the condition. Spaces alone do not count.');
     await api(`/api/patients/${patient.id}/history`, {
       method: 'POST',
-      body: JSON.stringify({ ...form, onset_date: nullIfBlank(form.onset_date), notes: nullIfBlank(form.notes) }),
+      body: JSON.stringify({ ...form, condition_name: condition, onset_date: nullIfBlank(form.onset_date), notes: nullIfBlank(form.notes) }),
     });
-    onSaved(form.condition_name);
+    onSaved(condition);
   });
   return (
     <Modal open={open} onClose={onClose} title="Add to medical history" width="max-w-lg">
@@ -320,7 +329,7 @@ export function EditVisitModal({ visit, onClose, onSaved }: { visit: Visit | nul
       });
   }, [visit]);
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value }));
-  const { busy, error, submit } = useSubmit(async () => {
+  const { busy, error, submit } = useSubmit(!!visit, async () => {
     if (!visit) return;
     const saved = await api<Visit>(`/api/patients/visits/${visit.id}`, {
       method: 'PUT',
