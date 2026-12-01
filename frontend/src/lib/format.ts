@@ -8,6 +8,12 @@ export function ageFrom(dob: string, at: Date = new Date()): number {
   return age;
 }
 
+/** Local-calendar YYYY-MM-DD (not UTC, so it stays correct just after local midnight). */
+export function localIsoDate(d: Date = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
 export function formatDate(iso: string | null | undefined, opts: Intl.DateTimeFormatOptions = {}): string {
   if (!iso) return '—';
   const d = new Date(iso.length === 10 ? `${iso}T00:00:00` : iso);

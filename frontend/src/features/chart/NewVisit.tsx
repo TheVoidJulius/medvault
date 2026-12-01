@@ -1,12 +1,13 @@
 import { FormEvent, ReactNode, useState } from 'react';
 import { Plus, Sparkles, Trash2 } from 'lucide-react';
 import { Button, Input, Notice, Select, Textarea } from '../../components/ui';
+import { localIsoDate } from '../../lib/format';
 import { errorText } from '../../lib/http';
 import type { PatientDetail } from '../../lib/types';
 import { useWorkspace } from '../../workspace';
 import { VISIT_TYPES } from '../PatientForms';
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => localIsoDate();
 const blankSymptom = () => ({ name: '', severity: 'Moderate', duration_days: 3, notes: '' });
 const blankDiagnosis = () => ({ condition_name: '', icd10_code: '', status: 'Provisional', notes: '' });
 const blankRx = () => ({ medication_name: '', strength: '', dosage: '1 tablet', frequency: 'Twice daily', duration_days: 7, instructions: '' });
