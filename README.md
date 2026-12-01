@@ -4,7 +4,7 @@
 - **Pushkar Panwar** (`2501730022`) Btech CSE (AI/ML)
 - **Saksham Singh** (`2501730270`) Btech CSE (AI/ML)
 
-MedVault AI stores longitudinal patient histories in a 13-table Third Normal Form (3NF) relational database and pairs them with a citation-grounded AI synthesis and natural-language retrieval engine.
+MedVault AI stores longitudinal patient histories in a 15-table Third Normal Form (3NF) relational database and pairs them with a citation-grounded AI synthesis and natural-language retrieval engine.
 
 - **Live Production URL:** https://medvault-ai-smoky.vercel.app (Pushkar's deployment; https://ai-medical-records.vercel.app is Saksham's)
 - **Presentation Deck:** Open `/presentation.html` inside the app or `docs/presentation.html` locally.
@@ -14,7 +14,7 @@ MedVault AI stores longitudinal patient histories in a 13-table Third Normal For
 
 ## Architecture Highlights
 
-1. **Normalised Relational Schema (13 Tables):** Separates identity (`users`, `roles`, `doctors`), patient profiles (`patients`, `allergies`, `medical_history`), encounters (`visits`), and clinical child records (`symptoms`, `diagnoses`, `prescriptions`, `medications`, `clinical_notes`, `test_results`), plus `ai_summaries` and `audit_logs`.
+1. **Normalised Relational Schema (15 Tables):** Separates identity (`users`, `roles`, `doctors`), patient profiles (`patients`, `allergies`, `medical_history`), encounters (`visits`), and clinical child records (`symptoms`, `diagnoses`, `prescriptions`, `medications`, `clinical_notes`, `test_results`), plus `ai_summaries` and `audit_logs`.
 2. **Database-First Grounding:** SQL computes recurrence counts, active allergies, prescription histories, lab value trajectories, and top-symptom `GROUP BY` aggregations. The AI formatter attaches primary-key tags (`[V-1]`, `[SYM-2]`, `[DX-3]`, `[RX-4]`, `[LAB-5]`, `[ALG-1]`) that the backend validator verifies before returning responses.
 3. **Refusal on Missing Records:** Queries for conditions absent from a patient's history return `total_matches: 0` and refuse to extrapolate unrecorded facts.
 4. **Access Control & Audit Trail:** Passwords hash with `bcrypt`, endpoints enforce HS256 JWT bearer authentication, and every login, record write, summary generation, and retrieval query logs to `audit_logs`.
@@ -24,23 +24,25 @@ MedVault AI stores longitudinal patient histories in a 13-table Third Normal For
 ## Quick Start (Local Development)
 
 ### Option A: One-Command Windows Launcher
-Run from `c:\Users\flypi\Desktop\projects\ai-medical-records`:
+Run from the repository root:
 ```powershell
 .\start-project.ps1
 ```
 
 ### Option B: Start Backend and Frontend Manually
 
+Run each terminal from the repository root.
+
 **Terminal 1 (FastAPI Backend):**
 ```powershell
-cd c:\Users\flypi\Desktop\projects\ai-medical-records\backend
+cd backend
 .\.venv\Scripts\uvicorn.exe app.main:app --host 127.0.0.1 --port 8000 --reload
 ```
 API documentation runs at `http://127.0.0.1:8000/docs`.
 
 **Terminal 2 (React + Vite Frontend):**
 ```powershell
-cd c:\Users\flypi\Desktop\projects\ai-medical-records\frontend
+cd frontend
 npm run dev
 ```
 Web application runs at `http://localhost:5173`.
@@ -81,11 +83,12 @@ MedVault seeds **100 real patients** of Beth Israel Deaconess Medical Center (Bo
 
 To reseed locally, delete `backend/medical_records.db` and restart the API.
 
----|---|---|---|
-| **Doctor** | Dr. Ananya Sharma, MD (Internal Medicine) | `dr.sharma@medvault.edu` | `Doctor@123` |
+| Role | Name | Email | Password |
+|---|---|---|---|
+| **Doctor** | Dr. Ananya Sharma, MD (Internal medicine) | `dr.sharma@medvault.edu` | `Doctor@123` |
 | **Doctor** | Dr. Rajesh Verma, DM (Neurology) | `dr.verma@medvault.edu` | `Doctor@123` |
-| **Doctor** | Dr. Priya Nair, MD (Pulmonology) | `dr.nair@medvault.edu` | `Doctor@123` |
-| **Admin** | Pushkar Panwar (System Admin) | `admin@medvault.edu` | `Admin@123` |
+| **Doctor** | Dr. Harpreet Kaur, MD (Paediatrics) | `dr.kaur@medvault.edu` | `Doctor@123` |
+| **Admin** | Pushkar Panwar (Records administrator) | `admin@medvault.edu` | `Admin@123` |
 
 Click any account preset on the sign-in screen to populate credentials in one click.
 
@@ -95,25 +98,25 @@ Click any account preset on the sign-in screen to populate credentials in one cl
 
 **Run the 7-invariant backend test suite (`pytest`):**
 ```powershell
-cd c:\Users\flypi\Desktop\projects\ai-medical-records\backend
+cd backend
 .\.venv\Scripts\python.exe -m pytest -v
 ```
 
 **Run the frontend test suite (`vitest`):**
 ```powershell
-cd c:\Users\flypi\Desktop\projects\ai-medical-records\frontend
+cd frontend
 npm test
 ```
 
 **Build the frontend bundle (`tsc` + `vite`):**
 ```powershell
-cd c:\Users\flypi\Desktop\projects\ai-medical-records\frontend
+cd frontend
 npm run build
 ```
 
 **Regenerate the project report PDF** (needs `pip install reportlab`; reads live numbers from the seeded database and screenshots from `docs/screenshots/`):
 ```powershell
-cd c:\Users\flypi\Desktop\projects\ai-medical-records\backend
+cd backend
 .\.venv\Scripts\python.exe scripts\generate_report.py
 ```
 
