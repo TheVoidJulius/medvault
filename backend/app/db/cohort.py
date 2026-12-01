@@ -163,10 +163,7 @@ def seed_cohort(db: Session, meds: Dict[str, Medication], doctors: Dict[str, Doc
         # Build once with a provisional start to learn the span, then rebuild with the real start date.
         story_rng_seed = rng.randint(0, 10**9)
         probe = story_fn(Random(story_rng_seed), Ctx(first, sex, age, weight, EARLIEST_START))
-        offsets, day = [], 0
-        for v in probe.visits:
-            day = v.day if not offsets else day + v.day
-            offsets.append(day)
+        offsets = [v.day for v in probe.visits]
         start = _pick_start(rng, offsets[-1], months)
         story = story_fn(Random(story_rng_seed), Ctx(first, sex, age, weight, start))
 
