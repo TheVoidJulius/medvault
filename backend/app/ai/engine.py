@@ -1214,7 +1214,7 @@ def extract_structured_clinical_note(note_text: str) -> NoteExtractionResponse:
 
     mentioned_medications = []
     for med_name, default_sig in med_catalog:
-        base_word = med_name.split()[0].lower()
+        base_word = re.split(r"[\s/+]+", med_name.strip())[0].lower()
         if base_word in text_lower:
             mentioned_medications.append({"medication": med_name, "dosage_notes": default_sig})
 
