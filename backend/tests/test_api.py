@@ -57,6 +57,10 @@ def test_auth_and_rbac_boundary_invariant(client: TestClient):
     assert logs.status_code == 200
     assert any(entry["action"] == "USER_LOGIN" for entry in logs.json())
 
+    for bad_limit in (-1, 0, 501):
+        resp = client.get(f"/api/auth/audit-logs?limit={bad_limit}", headers=admin_headers)
+        assert resp.status_code == 422, bad_limit
+
 
 def test_patient_crud_and_validation_boundaries(client: TestClient, auth_headers: dict[str, str]):
     """Core Invariant: Patient registration enforces non-empty demographics and valid sex, assigns unique MRNs, and rejects unknown IDs with 404."""
