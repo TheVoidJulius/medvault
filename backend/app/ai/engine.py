@@ -745,9 +745,13 @@ def parse_natural_language_query(query: str) -> Dict[str, Any]:
     date_from: Optional[datetime] = None
 
     # Parse relative timeframes
-    years_match = re.search(r"last\s+(\d+|one|two|three|five)\s+years?", q_lower)
-    months_match = re.search(r"last\s+(\d+|three|six|twelve)\s+months?", q_lower)
-    word_to_num = {"one": 1, "two": 2, "three": 3, "five": 5, "six": 6, "twelve": 12}
+    word_to_num = {
+        "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6,
+        "seven": 7, "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12,
+    }
+    number_words = "|".join(word_to_num)
+    years_match = re.search(rf"last\s+(\d+|{number_words})\s+years?", q_lower)
+    months_match = re.search(rf"last\s+(\d+|{number_words})\s+months?", q_lower)
 
     if years_match:
         val = years_match.group(1)
