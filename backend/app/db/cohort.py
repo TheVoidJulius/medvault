@@ -91,6 +91,12 @@ def _address(rng: Random, region: Region):
     return f"{building}, {locality}, {city} {pin}", city
 
 
+def _conflicts(allergen: str, prescribed: List[str]) -> bool:
+    """True when the allergen and a prescribed drug name contain each other (case-insensitive)."""
+    a = allergen.lower()
+    return any(a in drug.lower() or drug.lower() in a for drug in prescribed)
+
+
 def _slug(text: str) -> str:
     return "".join(ch for ch in text.lower().replace(" ", ".") if ch.isalnum() or ch == ".")
 
@@ -218,6 +224,13 @@ def seed_cohort(db: Session, meds: Dict[str, Medication], doctors: Dict[str, Doc
             )
         if rng.random() < 0.28:
             allergen, reaction, severity = rng.choice(GENERIC_ALLERGIES)
+            # Never give a patient an allergy to a drug their own storyline prescribes. Step forward to the next
+            # safe entry instead of drawing again, so the random stream for the rest of the cohort is unchanged.
+            prescribed = [rx[0] for spec in story.visits for rx in spec.rx]
+            if _conflicts(allergen, prescribed):
+                start_idx = GENERIC_ALLERGIES.index((allergen, reaction, severity))
+                ordered = GENERIC_ALLERGIES[start_idx + 1:] + GENERIC_ALLERGIES[:start_idx]
+                allergen, reaction, severity = next(a for a in ordered if not _conflicts(a[0], prescribed))
             patient.allergies.append(
                 Allergy(allergen=allergen, reaction=reaction, severity=severity, status="Active",
                         recorded_date=start - timedelta(days=rng.randint(30, 1500)))
