@@ -1,11 +1,18 @@
 const DAY = 86_400_000;
 
 export function ageFrom(dob: string, at: Date = new Date()): number {
-  const d = new Date(dob);
-  let age = at.getFullYear() - d.getFullYear();
-  const m = at.getMonth() - d.getMonth();
-  if (m < 0 || (m === 0 && at.getDate() < d.getDate())) age -= 1;
+  // Read the YYYY-MM-DD parts directly: new Date('YYYY-MM-DD') is UTC midnight and shifts a day west of UTC.
+  const [y, mo, day] = dob.slice(0, 10).split('-').map(Number);
+  let age = at.getFullYear() - y;
+  const m = at.getMonth() + 1 - mo;
+  if (m < 0 || (m === 0 && at.getDate() < day)) age -= 1;
   return age;
+}
+
+/** Local-calendar YYYY-MM-DD (not UTC, so it stays correct just after local midnight). */
+export function localIsoDate(d: Date = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
 export function formatDate(iso: string | null | undefined, opts: Intl.DateTimeFormatOptions = {}): string {
@@ -44,3 +51,6 @@ export function parseBp(bp: string | null | undefined): { sys: number; dia: numb
 }
 
 export const cx = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(' ');
+
+/** A mobile number must carry at least 10 digits; a bare '+91-' prefix does not count. */
+export const hasValidPhone = (v: string) => v.replace(/\D/g, '').length >= 10;

@@ -30,6 +30,13 @@ def test_health_and_metadata_invariant(client: TestClient):
     assert len(body["team"]) == 2
 
 
+def test_cors_does_not_allow_credentials(client: TestClient):
+    """Core Invariant: CORS allows any origin without credentials, since the frontend authenticates with Bearer tokens rather than cookies."""
+    resp = client.get("/api/health", headers={"Origin": "https://untrusted.example"})
+    assert resp.headers.get("access-control-allow-origin") == "*"
+    assert "access-control-allow-credentials" not in resp.headers
+
+
 def test_auth_and_rbac_boundary_invariant(client: TestClient):
     """Core Invariant: Protected routes reject missing, malformed, or wrong credentials with 401 and record valid logins in audit logs."""
     assert client.get("/api/patients").status_code == 401
@@ -56,6 +63,10 @@ def test_auth_and_rbac_boundary_invariant(client: TestClient):
     logs = client.get("/api/auth/audit-logs?limit=10", headers=admin_headers)
     assert logs.status_code == 200
     assert any(entry["action"] == "USER_LOGIN" for entry in logs.json())
+
+    for bad_limit in (-1, 0, 501):
+        resp = client.get(f"/api/auth/audit-logs?limit={bad_limit}", headers=admin_headers)
+        assert resp.status_code == 422, bad_limit
 
 
 def test_patient_crud_and_validation_boundaries(client: TestClient, auth_headers: dict[str, str]):
@@ -113,6 +124,24 @@ def test_patient_crud_and_validation_boundaries(client: TestClient, auth_headers
     assert updated.status_code == 200
     assert updated.json()["blood_group"] == "O+"
     assert updated.json()["address"] == "Saket, New Delhi"
+
+
+def test_patient_update_rejects_null_and_invalid_required_fields(client: TestClient, auth_headers: dict[str, str]):
+    """Core Invariant: Patient updates reject explicit nulls and invalid values for NOT NULL columns with 422 instead of a database error."""
+    aarav_id = client.get("/api/patients?q=Aarav", headers=auth_headers).json()[0]["id"]
+
+    for payload in (
+        {"first_name": None},
+        {"last_name": None},
+        {"phone": None},
+        {"phone": "   "},
+        {"date_of_birth": None},
+        {"sex": None},
+        {"sex": "Unknown"},
+        {"is_active": None},
+    ):
+        resp = client.put(f"/api/patients/{aarav_id}", json=payload, headers=auth_headers)
+        assert resp.status_code == 422, payload
 
 
 def test_visit_creation_and_sql_aggregation_invariant(client: TestClient, auth_headers: dict[str, str]):
@@ -192,6 +221,28 @@ def test_ai_summary_citation_grounding_and_cache_invalidation(client: TestClient
     refreshed_sum = client.get(f"/api/ai/patients/{siddharth['id']}/summary", headers=auth_headers).json()
     assert refreshed_sum["cached"] is False
     assert any("Latex" in s["text"] for s in refreshed_sum["allergies_and_alerts"])
+
+
+def test_ai_summary_cache_invalidated_by_visit_edit(client: TestClient, auth_headers: dict[str, str]):
+    """Editing an existing visit must invalidate the cached AI summary, like other record mutations."""
+    siddharth = client.get("/api/patients?q=Siddharth", headers=auth_headers).json()[0]
+    detail = client.get(f"/api/patients/{siddharth['id']}", headers=auth_headers).json()
+    assert detail["visits"], "fixture patient needs at least one visit"
+    visit_id = detail["visits"][0]["id"]
+
+    client.get(f"/api/ai/patients/{siddharth['id']}/summary", headers=auth_headers)
+    cached = client.get(f"/api/ai/patients/{siddharth['id']}/summary", headers=auth_headers).json()
+    assert cached["cached"] is True
+
+    edit = client.put(
+        f"/api/patients/visits/{visit_id}",
+        json={"chief_complaint": "Edited complaint for cache invalidation test"},
+        headers=auth_headers,
+    )
+    assert edit.status_code == 200
+
+    after = client.get(f"/api/ai/patients/{siddharth['id']}/summary", headers=auth_headers).json()
+    assert after["cached"] is False
 
 
 def test_ai_natural_language_retrieval_and_zero_hallucination_guard(client: TestClient, auth_headers: dict[str, str]):
@@ -280,3 +331,17 @@ def test_enum_fields_reject_values_outside_db_check_constraints(client: TestClie
         headers=auth_headers,
     )
     assert bad_visit_update.status_code == 422
+def test_visit_update_applies_same_boundaries_as_visit_create(client: TestClient, auth_headers: dict[str, str]):
+    """Core Invariant: Visit updates reject null required fields, blank chief complaints, and out-of-range vitals with 422, matching visit creation."""
+    aarav_id = client.get("/api/patients?q=Aarav", headers=auth_headers).json()[0]["id"]
+    visit_id = client.get(f"/api/patients/{aarav_id}", headers=auth_headers).json()["visits"][0]["id"]
+
+    for payload in (
+        {"visit_type": None},
+        {"chief_complaint": None},
+        {"chief_complaint": "   "},
+        {"vitals_hr": 500},
+        {"vitals_spo2": 10},
+    ):
+        resp = client.put(f"/api/patients/visits/{visit_id}", json=payload, headers=auth_headers)
+        assert resp.status_code == 422, payload

@@ -9,6 +9,7 @@ class Settings(BaseSettings):
     JWT_SECRET_KEY: str = "btech-project-2501730022-2501730270-super-secret-jwt-key-2026"
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 720
+    CORS_ORIGINS: list[str] = ["*"]
 
     # "mimic": real de-identified patients from the MIMIC-IV demo (default).
     # "synthetic": hand-written storylines plus the generated Indian cohort (used by the test suite).
