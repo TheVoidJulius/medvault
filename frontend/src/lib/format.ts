@@ -44,3 +44,6 @@ export function parseBp(bp: string | null | undefined): { sys: number; dia: numb
 }
 
 export const cx = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(' ');
+
+/** A mobile number must carry at least 10 digits; a bare '+91-' prefix does not count. */
+export const hasValidPhone = (v: string) => v.replace(/\D/g, '').length >= 10;
