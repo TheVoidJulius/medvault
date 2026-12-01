@@ -1,6 +1,18 @@
 from datetime import date, datetime
-from typing import Any, List, Optional
+from typing import Any, List, Literal, Optional
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+
+# Allowed values mirror the CHECK constraints in app/models/__init__.py.
+AllergySeverity = Literal["Mild", "Moderate", "Severe", "Life-Threatening"]
+AllergyStatus = Literal["Active", "Resolved"]
+HistoryCategory = Literal["Chronic", "Past Illness", "Surgical", "Family"]
+HistoryStatus = Literal["Active", "Controlled", "Resolved", "Historical"]
+SymptomSeverity = Literal["Mild", "Moderate", "Severe"]
+DiagnosisStatus = Literal["Provisional", "Confirmed", "Controlled", "Ruled-out", "Resolved"]
+NoteType = Literal["SOAP", "Progress", "Discharge", "Consultation"]
+TestFlag = Literal["Normal", "High", "Low", "Critical", "Abnormal"]
+VisitType = Literal["OPD", "Follow-up", "Emergency", "Telehealth", "Inpatient"]
 
 
 class LoginRequest(BaseModel):
@@ -37,8 +49,8 @@ class TokenResponse(BaseModel):
 class AllergyBase(BaseModel):
     allergen: str
     reaction: str
-    severity: str = "Moderate"
-    status: str = "Active"
+    severity: AllergySeverity = "Moderate"
+    status: AllergyStatus = "Active"
     recorded_date: Optional[date] = None
 
 
@@ -54,9 +66,9 @@ class AllergyOut(AllergyBase):
 
 class MedicalHistoryBase(BaseModel):
     condition_name: str
-    category: str = "Chronic"
+    category: HistoryCategory = "Chronic"
     onset_date: Optional[date] = None
-    status: str = "Active"
+    status: HistoryStatus = "Active"
     notes: Optional[str] = None
 
 
@@ -72,7 +84,7 @@ class MedicalHistoryOut(MedicalHistoryBase):
 
 class SymptomBase(BaseModel):
     name: str
-    severity: str = "Moderate"
+    severity: SymptomSeverity = "Moderate"
     duration_days: Optional[int] = None
     notes: Optional[str] = None
 
@@ -90,7 +102,7 @@ class SymptomOut(SymptomBase):
 class DiagnosisBase(BaseModel):
     condition_name: str
     icd10_code: Optional[str] = None
-    status: str = "Confirmed"
+    status: DiagnosisStatus = "Confirmed"
     notes: Optional[str] = None
 
 
@@ -146,7 +158,7 @@ class PrescriptionOut(BaseModel):
 
 
 class ClinicalNoteBase(BaseModel):
-    note_type: str = "SOAP"
+    note_type: NoteType = "SOAP"
     content: str
 
 
@@ -168,7 +180,7 @@ class TestResultBase(BaseModel):
     value: str
     unit: Optional[str] = None
     reference_range: Optional[str] = None
-    flag: str = "Normal"
+    flag: TestFlag = "Normal"
     result_date: date
     remarks: Optional[str] = None
 
@@ -205,7 +217,7 @@ def _validate_spo2_value(v: Optional[int]) -> Optional[int]:
 class VisitCreate(BaseModel):
     doctor_id: Optional[int] = None
     visit_date: Optional[datetime] = None
-    visit_type: str = "OPD"
+    visit_type: VisitType = "OPD"
     chief_complaint: str
     vitals_bp: Optional[str] = None
     vitals_hr: Optional[int] = None
@@ -237,7 +249,7 @@ class VisitCreate(BaseModel):
 
 
 class VisitUpdate(BaseModel):
-    visit_type: Optional[str] = None
+    visit_type: Optional[VisitType] = None
     chief_complaint: Optional[str] = None
     vitals_bp: Optional[str] = None
     vitals_hr: Optional[int] = None
