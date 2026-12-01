@@ -240,3 +240,19 @@ def test_clinical_note_entity_extraction_boundaries(client: TestClient, auth_hea
     assert any("Headache" in s["name"] for s in body["extracted_symptoms"])
     assert any("Migraine" in d["condition_name"] for d in body["suspected_diagnoses"])
     assert any("Sumatriptan" in m["medication"] for m in body["mentioned_medications"])
+
+
+def test_visit_update_applies_same_boundaries_as_visit_create(client: TestClient, auth_headers: dict[str, str]):
+    """Core Invariant: Visit updates reject null required fields, blank chief complaints, and out-of-range vitals with 422, matching visit creation."""
+    aarav_id = client.get("/api/patients?q=Aarav", headers=auth_headers).json()[0]["id"]
+    visit_id = client.get(f"/api/patients/{aarav_id}", headers=auth_headers).json()["visits"][0]["id"]
+
+    for payload in (
+        {"visit_type": None},
+        {"chief_complaint": None},
+        {"chief_complaint": "   "},
+        {"vitals_hr": 500},
+        {"vitals_spo2": 10},
+    ):
+        resp = client.put(f"/api/patients/visits/{visit_id}", json=payload, headers=auth_headers)
+        assert resp.status_code == 422, payload
