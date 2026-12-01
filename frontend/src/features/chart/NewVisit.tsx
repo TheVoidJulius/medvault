@@ -6,6 +6,7 @@ import { errorText } from '../../lib/http';
 import type { PatientDetail } from '../../lib/types';
 import { useWorkspace } from '../../workspace';
 import { VISIT_TYPES } from '../PatientForms';
+import { mergeRows } from './records';
 
 const today = () => localIsoDate();
 const blankSymptom = () => ({ name: '', severity: 'Moderate', duration_days: 3, notes: '' });
@@ -113,16 +114,27 @@ export function NewVisit({ patient, onSaved }: { patient: PatientDetail; onSaved
         ...f,
         chief_complaint: f.chief_complaint || x.chief_complaint,
         treatment_plan: f.treatment_plan || x.recommended_follow_up,
-        symptoms: x.extracted_symptoms.length ? x.extracted_symptoms.map((s) => ({ ...blankSymptom(), name: s.name, severity: s.severity || 'Moderate' })) : f.symptoms,
-        diagnoses: x.suspected_diagnoses.length
-          ? x.suspected_diagnoses.map((d) => ({ ...blankDiagnosis(), condition_name: d.condition_name, icd10_code: d.icd10_code ?? '', status: d.status || 'Provisional' }))
-          : f.diagnoses,
-        prescriptions: x.mentioned_medications.length
-          ? x.mentioned_medications.map((m) => {
-              const [name, strength = ''] = m.medication.split(' ');
-              return { ...blankRx(), medication_name: name, strength, frequency: m.dosage_notes || 'As directed' };
-            })
-          : f.prescriptions,
+        symptoms: mergeRows(
+          f.symptoms,
+          x.extracted_symptoms.map((s) => ({ ...blankSymptom(), name: s.name, severity: s.severity || 'Moderate' })),
+          (r) => r.name,
+          blankSymptom,
+        ),
+        diagnoses: mergeRows(
+          f.diagnoses,
+          x.suspected_diagnoses.map((d) => ({ ...blankDiagnosis(), condition_name: d.condition_name, icd10_code: d.icd10_code ?? '', status: d.status || 'Provisional' })),
+          (r) => r.condition_name,
+          blankDiagnosis,
+        ),
+        prescriptions: mergeRows(
+          f.prescriptions,
+          x.mentioned_medications.map((m) => {
+            const [name, strength = ''] = m.medication.split(' ');
+            return { ...blankRx(), medication_name: name, strength, frequency: m.dosage_notes || 'As directed' };
+          }),
+          (r) => r.medication_name,
+          blankRx,
+        ),
       }));
       setExtracted(x.concise_summary);
     } catch (err) {

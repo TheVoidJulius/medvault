@@ -161,3 +161,20 @@ export function latestVitals(patient: PatientDetail): VitalReading[] {
     },
   ];
 }
+
+/**
+ * Merge AI-extracted rows into the rows the clinician already has: keep their rows,
+ * drop blank placeholders, and append extracted items whose name is not already listed (case-insensitive).
+ */
+export function mergeRows<T>(existing: T[], incoming: T[], keyOf: (row: T) => string, blank: () => T): T[] {
+  const norm = (s: string) => s.trim().toLowerCase();
+  const kept = existing.filter((r) => norm(keyOf(r)) !== '');
+  const seen = new Set(kept.map((r) => norm(keyOf(r))));
+  for (const r of incoming) {
+    const k = norm(keyOf(r));
+    if (!k || seen.has(k)) continue;
+    seen.add(k);
+    kept.push(r);
+  }
+  return kept.length ? kept : [blank()];
+}
