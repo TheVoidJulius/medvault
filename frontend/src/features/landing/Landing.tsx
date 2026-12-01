@@ -33,7 +33,11 @@ const seg = (p: number, a: number, b: number) => ease(clamp((p - a) / (b - a)));
 function webglAvailable(): boolean {
   if (typeof window === 'undefined' || typeof (window as unknown as { WebGL2RenderingContext?: unknown }).WebGL2RenderingContext === 'undefined') return false;
   try {
-    return !!document.createElement('canvas').getContext('webgl2');
+    const ctx = document.createElement('canvas').getContext('webgl2');
+    if (!ctx) return false;
+    // Release the probe context right away so it does not count against the browser's limit.
+    ctx.getExtension('WEBGL_lose_context')?.loseContext();
+    return true;
   } catch {
     return false;
   }
