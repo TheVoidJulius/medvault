@@ -668,6 +668,14 @@ def generate_patient_summary(
             )
         )
 
+    # Swap in the LLM overview first so the validation stats cover the text actually returned
+    provider_label = "Grounded Relational Synthesis Engine (SQL + Citation Validator)"
+    if settings.GEMINI_API_KEY and (patient.is_synthetic or settings.ALLOW_EXTERNAL_PHI):
+        llm_overview = _try_gemini_executive_enhancement(patient, executive_overview, citation_index)
+        if llm_overview:
+            executive_overview = llm_overview
+            provider_label = f"Google Gemini ({settings.GEMINI_MODEL}) + SQL Citation Validator"
+
     # Validate every statement against the citation index
     total_cits = 0
     verified_cits = 0
@@ -683,13 +691,6 @@ def generate_patient_summary(
         _, t_c, v_c = validate_statements(section_list, citation_index)
         total_cits += t_c
         verified_cits += v_c
-
-    provider_label = "Grounded Relational Synthesis Engine (SQL + Citation Validator)"
-    if settings.GEMINI_API_KEY and (patient.is_synthetic or settings.ALLOW_EXTERNAL_PHI):
-        llm_overview = _try_gemini_executive_enhancement(patient, executive_overview, citation_index)
-        if llm_overview:
-            executive_overview = llm_overview
-            provider_label = f"Google Gemini ({settings.GEMINI_MODEL}) + SQL Citation Validator"
 
     response = AISummaryResponse(
         patient_id=patient.id,

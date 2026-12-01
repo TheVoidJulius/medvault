@@ -245,6 +245,33 @@ def test_ai_summary_cache_invalidated_by_visit_edit(client: TestClient, auth_hea
     assert after["cached"] is False
 
 
+def test_llm_overview_counted_in_grounding_stats(client: TestClient, auth_headers: dict[str, str], monkeypatch):
+    """Grounding stats must be computed on the final executive overview, including Gemini-generated statements."""
+    from app.ai import engine
+    from app.db.session import SessionLocal
+    from app.models import AISummaryCache
+    from app.schemas import SummaryStatement
+
+    aarav_id = client.get("/api/patients?q=Aarav", headers=auth_headers).json()[0]["id"]
+    fake_llm = [SummaryStatement(text="LLM claim", citations=["V-999999"], severity_or_status="AI Synthesized")]
+    monkeypatch.setattr(engine.settings, "GEMINI_API_KEY", "test-key")
+    monkeypatch.setattr(engine, "_try_gemini_executive_enhancement", lambda *args, **kwargs: fake_llm)
+    try:
+        body = client.get(f"/api/ai/patients/{aarav_id}/summary?refresh=true", headers=auth_headers).json()
+    finally:
+        db = SessionLocal()
+        try:
+            db.query(AISummaryCache).filter(AISummaryCache.patient_id == aarav_id).delete()
+            db.commit()
+        finally:
+            db.close()
+
+    assert body["executive_overview"][0]["text"] == "LLM claim"
+    assert body["validation_stats"]["total_citations_emitted"] >= 1
+    assert body["validation_stats"]["unverified_citations_dropped"] >= 1
+    assert body["validation_stats"]["grounding_score"] < 1.0
+
+
 def test_ai_natural_language_retrieval_and_zero_hallucination_guard(client: TestClient, auth_headers: dict[str, str]):
     """Core Invariant: Natural-language retrieval returns ranked source records for present terms and explicitly refuses unavailable terms."""
     aarav_id = client.get("/api/patients?q=Aarav", headers=auth_headers).json()[0]["id"]
