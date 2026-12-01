@@ -194,6 +194,28 @@ def test_ai_summary_citation_grounding_and_cache_invalidation(client: TestClient
     assert any("Latex" in s["text"] for s in refreshed_sum["allergies_and_alerts"])
 
 
+def test_ai_summary_cache_invalidated_by_visit_edit(client: TestClient, auth_headers: dict[str, str]):
+    """Editing an existing visit must invalidate the cached AI summary, like other record mutations."""
+    siddharth = client.get("/api/patients?q=Siddharth", headers=auth_headers).json()[0]
+    detail = client.get(f"/api/patients/{siddharth['id']}", headers=auth_headers).json()
+    assert detail["visits"], "fixture patient needs at least one visit"
+    visit_id = detail["visits"][0]["id"]
+
+    client.get(f"/api/ai/patients/{siddharth['id']}/summary", headers=auth_headers)
+    cached = client.get(f"/api/ai/patients/{siddharth['id']}/summary", headers=auth_headers).json()
+    assert cached["cached"] is True
+
+    edit = client.put(
+        f"/api/patients/visits/{visit_id}",
+        json={"chief_complaint": "Edited complaint for cache invalidation test"},
+        headers=auth_headers,
+    )
+    assert edit.status_code == 200
+
+    after = client.get(f"/api/ai/patients/{siddharth['id']}/summary", headers=auth_headers).json()
+    assert after["cached"] is False
+
+
 def test_ai_natural_language_retrieval_and_zero_hallucination_guard(client: TestClient, auth_headers: dict[str, str]):
     """Core Invariant: Natural-language retrieval returns ranked source records for present terms and explicitly refuses unavailable terms."""
     aarav_id = client.get("/api/patients?q=Aarav", headers=auth_headers).json()[0]["id"]
