@@ -98,6 +98,8 @@ function MedVault() {
     setPatients([]);
     setRecentIds([]);
     setNotice(null);
+    setRegisterOpen(false);
+    setPaletteOpen(false);
   }, []);
 
   const api = useMemo(() => createApi(token, signOut), [token, signOut]);
