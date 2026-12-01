@@ -1,3 +1,8 @@
+import os
+import subprocess
+import sys
+from pathlib import Path
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -345,3 +350,24 @@ def test_visit_update_applies_same_boundaries_as_visit_create(client: TestClient
     ):
         resp = client.put(f"/api/patients/visits/{visit_id}", json=payload, headers=auth_headers)
         assert resp.status_code == 422, payload
+
+
+def test_deployed_environment_refuses_default_jwt_secret():
+    """Core Invariant: A deployed environment refuses to load the development JWT signing key and starts once JWT_SECRET_KEY is set."""
+    backend_dir = Path(__file__).resolve().parents[1]
+    base_env = {k: v for k, v in os.environ.items() if k not in ("JWT_SECRET_KEY", "APP_ENV", "VERCEL")}
+    cmd = [sys.executable, "-c", "import app.core.config"]
+
+    local_run = subprocess.run(cmd, cwd=backend_dir, env=base_env, capture_output=True, text=True)
+    assert local_run.returncode == 0, local_run.stderr
+
+    deployed_env = {**base_env, "VERCEL": "1"}
+    default_run = subprocess.run(cmd, cwd=backend_dir, env=deployed_env, capture_output=True, text=True)
+    assert default_run.returncode != 0
+    assert "JWT_SECRET_KEY" in default_run.stderr
+
+    secured_run = subprocess.run(
+        cmd, cwd=backend_dir, env={**deployed_env, "JWT_SECRET_KEY": "unit-test-secret-not-default"},
+        capture_output=True, text=True,
+    )
+    assert secured_run.returncode == 0, secured_run.stderr

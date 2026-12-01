@@ -136,6 +136,13 @@ The backend defaults to local SQLite (`medical_records.db`, or `/tmp/medical_rec
    ```
 3. Restart Uvicorn to create tables and seed the 100 MIMIC-IV patients.
 
+## Production Configuration
+
+In production (Vercel, or `APP_ENV=production`) the backend refuses to start with the built-in development JWT key. Set these environment variables:
+
+- `JWT_SECRET_KEY`: a unique, random secret used to sign login tokens. Do not reuse the value in `.env.example`.
+- `APP_ENV=production`: enables the startup check outside Vercel.
+
 ---
 
 ## Project Documentation
