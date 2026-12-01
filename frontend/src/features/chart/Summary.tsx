@@ -1,4 +1,4 @@
-import { ReactNode, useEffect, useMemo, useState } from 'react';
+import { ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Flag, RefreshCw, ShieldCheck } from 'lucide-react';
 import { Citations } from '../../components/citations';
 import { Button, Notice, Skeleton } from '../../components/ui';
@@ -78,15 +78,19 @@ export function Summary({ patient, stale }: { patient: PatientDetail; stale: num
   const [error, setError] = useState<string | null>(null);
   const [flagged, setFlagged] = useState<Record<string, boolean>>({});
 
+  // Only the most recent request may update state, so an older response cannot overwrite a newer one.
+  const latestRequest = useRef(0);
   const load = async (refresh: boolean) => {
+    const id = ++latestRequest.current;
     setLoading(true);
     setError(null);
     try {
-      setSummary(await api<AISummaryResponse>(`/api/ai/patients/${patient.id}/summary?refresh=${refresh}`));
+      const next = await api<AISummaryResponse>(`/api/ai/patients/${patient.id}/summary?refresh=${refresh}`);
+      if (id === latestRequest.current) setSummary(next);
     } catch (err) {
-      setError(errorText(err));
+      if (id === latestRequest.current) setError(errorText(err));
     } finally {
-      setLoading(false);
+      if (id === latestRequest.current) setLoading(false);
     }
   };
 
