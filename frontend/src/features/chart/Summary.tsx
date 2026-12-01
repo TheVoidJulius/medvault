@@ -82,7 +82,10 @@ export function Summary({ patient, stale }: { patient: PatientDetail; stale: num
     setLoading(true);
     setError(null);
     try {
-      setSummary(await api<AISummaryResponse>(`/api/ai/patients/${patient.id}/summary?refresh=${refresh}`));
+      const next = await api<AISummaryResponse>(`/api/ai/patients/${patient.id}/summary?refresh=${refresh}`);
+      // Flags are keyed by statement position, so they belong to this summary only.
+      setFlagged({});
+      setSummary(next);
     } catch (err) {
       setError(errorText(err));
     } finally {
