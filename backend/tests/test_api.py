@@ -345,3 +345,32 @@ def test_visit_update_applies_same_boundaries_as_visit_create(client: TestClient
     ):
         resp = client.put(f"/api/patients/visits/{visit_id}", json=payload, headers=auth_headers)
         assert resp.status_code == 422, payload
+
+
+def test_prescription_requires_known_medication_and_writes_nothing_on_error(client: TestClient, auth_headers: dict[str, str]):
+    """Core Invariant: Visit creation rejects prescriptions with no medication reference or an unknown medication_id with 422 and writes nothing."""
+    aarav_id = client.get("/api/patients?q=Aarav", headers=auth_headers).json()[0]["id"]
+    visits_before = len(client.get(f"/api/patients/{aarav_id}", headers=auth_headers).json()["visits"])
+
+    no_medication = client.post(
+        f"/api/patients/{aarav_id}/visits",
+        json={
+            "chief_complaint": "Follow-up review",
+            "prescriptions": [{"dosage": "1 tab", "frequency": "OD"}],
+        },
+        headers=auth_headers,
+    )
+    assert no_medication.status_code == 422
+
+    unknown_medication = client.post(
+        f"/api/patients/{aarav_id}/visits",
+        json={
+            "chief_complaint": "Follow-up review",
+            "prescriptions": [{"medication_id": 999999, "dosage": "1 tab", "frequency": "OD"}],
+        },
+        headers=auth_headers,
+    )
+    assert unknown_medication.status_code == 422
+
+    visits_after = len(client.get(f"/api/patients/{aarav_id}", headers=auth_headers).json()["visits"])
+    assert visits_after == visits_before

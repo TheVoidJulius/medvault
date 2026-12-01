@@ -398,6 +398,10 @@ def create_visit_record(
                 raise HTTPException(status_code=400, detail="No doctor profile available")
             doctor_id = first_doc.id
 
+    for p in payload.prescriptions:
+        if p.medication_id and not db.query(Medication).filter(Medication.id == p.medication_id).first():
+            raise HTTPException(status_code=422, detail=f"Medication {p.medication_id} does not exist.")
+
     visit_dt = payload.visit_date or datetime.now(timezone.utc)
     visit = Visit(
         patient_id=patient_id,
@@ -441,8 +445,6 @@ def create_visit_record(
     for p in payload.prescriptions:
         med_id = p.medication_id
         if not med_id:
-            if not p.medication_name:
-                continue
             med = db.query(Medication).filter(Medication.name.ilike(p.medication_name.strip())).first()
             if not med:
                 med = Medication(

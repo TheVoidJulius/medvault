@@ -1,6 +1,6 @@
 from datetime import date, datetime
 from typing import Any, List, Literal, Optional
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 # Allowed values mirror the CHECK constraints in app/models/__init__.py.
@@ -142,7 +142,11 @@ class PrescriptionBase(BaseModel):
 
 
 class PrescriptionCreate(PrescriptionBase):
-    pass
+    @model_validator(mode="after")
+    def require_medication_reference(self):
+        if not self.medication_id and not (self.medication_name or "").strip():
+            raise ValueError("Each prescription needs a medication_id or a medication_name.")
+        return self
 
 
 class PrescriptionOut(BaseModel):
