@@ -783,7 +783,7 @@ def parse_natural_language_query(query: str) -> Dict[str, Any]:
 
     # Tokenize keywords & expand clinical synonyms
     raw_tokens = re.findall(r"[a-z0-9]+", q_lower)
-    keywords = [t for t in raw_tokens if t not in STOPWORDS and len(t) > 2]
+    keywords = [t for t in raw_tokens if t not in STOPWORDS and (len(t) > 2 or t in SYNONYM_MAP)]
     expanded_terms = set(keywords)
     for kw in list(keywords):
         if kw in SYNONYM_MAP:
