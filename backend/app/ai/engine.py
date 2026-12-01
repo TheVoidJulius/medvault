@@ -743,16 +743,18 @@ def _try_gemini_executive_enhancement(
             "Never invent facts. Return JSON: {\"statements\": [{\"text\": \"...\", \"citations\": [\"V-1\"]}]}.\n\n"
             + "\n".join(context_lines)
         )
+        # Key goes in a header, not the query string, so it cannot leak into URL logs.
         url = (
             f"https://generativelanguage.googleapis.com/v1beta/models/"
-            f"{settings.GEMINI_MODEL}:generateContent?key={settings.GEMINI_API_KEY}"
+            f"{settings.GEMINI_MODEL}:generateContent"
         )
+        headers = {"x-goog-api-key": settings.GEMINI_API_KEY}
         payload = {
             "contents": [{"parts": [{"text": prompt}]}],
             "generationConfig": {"temperature": 0.1, "responseMimeType": "application/json"},
         }
         with httpx.Client(timeout=8.0) as client:
-            resp = client.post(url, json=payload)
+            resp = client.post(url, json=payload, headers=headers)
             if resp.status_code != 200:
                 return None
             body = resp.json()
