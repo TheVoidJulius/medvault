@@ -30,6 +30,13 @@ def test_health_and_metadata_invariant(client: TestClient):
     assert len(body["team"]) == 2
 
 
+def test_cors_does_not_allow_credentials(client: TestClient):
+    """Core Invariant: CORS allows any origin without credentials, since the frontend authenticates with Bearer tokens rather than cookies."""
+    resp = client.get("/api/health", headers={"Origin": "https://untrusted.example"})
+    assert resp.headers.get("access-control-allow-origin") == "*"
+    assert "access-control-allow-credentials" not in resp.headers
+
+
 def test_auth_and_rbac_boundary_invariant(client: TestClient):
     """Core Invariant: Protected routes reject missing, malformed, or wrong credentials with 401 and record valid logins in audit logs."""
     assert client.get("/api/patients").status_code == 401
