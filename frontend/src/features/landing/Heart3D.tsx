@@ -390,6 +390,7 @@ export default function Heart3D({
       env.dispose();
       pmrem.dispose();
       renderer.dispose();
+      renderer.forceContextLoss();
       renderer.domElement.remove();
     };
   }, [stage, interactive, reducedMotion, onReady]);

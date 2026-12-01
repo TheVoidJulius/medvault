@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { Visit } from '../lib/types';
 import { cx, formatDate, parseBp } from '../lib/format';
+import { isBpAbnormal } from '../features/chart/records';
 
 function useWidth<T extends HTMLElement>() {
   const ref = useRef<T>(null);
@@ -99,7 +100,7 @@ export function VitalsStrip({ visits, onSelectVisit }: { visits: Visit[]; onSele
           {pts.map((p) => {
             const bp = parseBp(p.visit.vitals_bp);
             if (!bp) return null;
-            const off = bp.sys >= 140 || bp.dia >= 90 || bp.sys < 90;
+            const off = isBpAbnormal(bp.sys, bp.dia);
             const color = off ? 'rgb(var(--trace))' : 'rgb(var(--ink))';
             return (
               <g key={p.visit.id}>
