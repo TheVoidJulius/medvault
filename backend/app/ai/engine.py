@@ -88,10 +88,14 @@ SYNONYM_MAP = {
 }
 
 
+ICD9_E_CODE_RE = re.compile(r"^E(?:8[0-9]{2}|9[0-9]{2})(?:\.[0-9]{1,2})?$")  # E800-E999, letters never appear
+ICD9_V_CODE_RE = re.compile(r"^V(?:0[1-9]|[1-8][0-9]|9[01])(?:\.[0-9]{1,2})?$")  # V01-V91, at most 2 decimals
+
+
 def icd_system(code: str) -> str:
     """Label a stored code as ICD-9 or ICD-10. MIMIC admissions before late 2015 use ICD-9 (e.g. 401.9, V70.7, E879.0)."""
     c = code.strip().upper()
-    if c[:1].isdigit() or (c.startswith("V") and c[1:3].isdigit()) or (c.startswith("E") and c[1:4].isdigit()):
+    if c[:1].isdigit() or ICD9_E_CODE_RE.match(c) or ICD9_V_CODE_RE.match(c):
         return "ICD-9"
     return "ICD-10"
 
