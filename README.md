@@ -1,8 +1,8 @@
 # MedVault AI: AI-Assisted Medical Record Database
 
 **Team Members:**
-- **Pushkar Panwar** (`2501730022`)
-- **Saksham Singh** (`2501730270`)
+- **Pushkar Panwar** (`2501730022`) Btech CSE (AI/ML)
+- **Saksham Singh** (`2501730270`) Btech CSE (AI/ML)
 
 MedVault AI stores longitudinal patient histories in a 13-table Third Normal Form (3NF) relational database and pairs them with a citation-grounded AI synthesis and natural-language retrieval engine.
 
