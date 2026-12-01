@@ -209,8 +209,14 @@ export function Modal({
   useEscape(open, onClose);
   const titleId = useId();
   const ref = useRef<HTMLDivElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (open) ref.current?.querySelector<HTMLElement>('input, select, textarea, button')?.focus();
+    if (!open) return;
+    const field = bodyRef.current?.querySelector<HTMLElement>(
+      'input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled])',
+    );
+    (field ?? closeRef.current)?.focus();
   }, [open]);
   if (!open) return null;
   return (
@@ -230,11 +236,11 @@ export function Modal({
             <h2 id={titleId} className="text-lg font-bold tracking-[-0.015em]">{title}</h2>
             {description && <p className="mt-0.5 text-[0.8125rem] text-ink-2">{description}</p>}
           </div>
-          <button type="button" onClick={onClose} aria-label="Close dialog" className="rounded-ctl p-1.5 text-ink-3 hover:bg-well hover:text-ink">
+          <button ref={closeRef} type="button" onClick={onClose} aria-label="Close dialog" className="rounded-ctl p-1.5 text-ink-3 hover:bg-well hover:text-ink">
             <X className="h-4 w-4" />
           </button>
         </header>
-        <div className="overflow-y-auto px-6 py-5">{children}</div>
+        <div ref={bodyRef} className="overflow-y-auto px-6 py-5">{children}</div>
       </div>
     </div>
   );
